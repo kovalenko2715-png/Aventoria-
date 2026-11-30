@@ -782,7 +782,6 @@ _statEditor('ТРЕБОВАНИЯ — какой герой может наде�
     final cShop = ValueNotifier<bool>(false);
     final cPriceGold = TextEditingController(text: '0');
     final cPriceRune = TextEditingController(text: '0');
-    final imagePath = ValueNotifier<String?>(null);
     final cTwoHanded = ValueNotifier<bool>(false);
     final imagePath = ValueNotifier<String?>(null);
     int imageBytes = 0;
