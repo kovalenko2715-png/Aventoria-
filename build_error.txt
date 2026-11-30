@@ -76,6 +76,6 @@ Execution failed for task ':app:compileFlutterBuildRelease'.
 > Run with --scan to get full insights.
 > Get more help at https://help.gradle.org.
 
-BUILD FAILED in 13s
-Running Gradle task 'assembleRelease'...                           14.0s
+BUILD FAILED in 12s
+Running Gradle task 'assembleRelease'...                           12.9s
 Gradle task assembleRelease failed with exit code 1
