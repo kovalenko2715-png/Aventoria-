@@ -1,66 +1,12 @@
 
 Running Gradle task 'assembleRelease'...                        
-lib/screens/admin_screen.dart:1426:27: Error: Can't find ')' to match '('.
-                      Text(
-                          ^
-lib/screens/admin_screen.dart:1425:31: Error: Can't find ']' to match '['.
-                    children: [
-                              ^
-lib/screens/admin_screen.dart:1423:32: Error: Can't find ')' to match '('.
-                  child: Column(
-                               ^
-lib/screens/admin_screen.dart:1421:24: Error: Can't find ')' to match '('.
-                Padding(
-                       ^
-lib/screens/admin_screen.dart:1419:23: Error: Can't find ']' to match '['.
-            children: [
-                      ^
-lib/screens/admin_screen.dart:1416:24: Error: Can't find ')' to match '('.
-          child: Column(
-                       ^
-lib/screens/admin_screen.dart:1415:39: Error: Can't find ')' to match '('.
-        content: SingleChildScrollView(
-                                      ^
-lib/screens/admin_screen.dart:1412:36: Error: Can't find ')' to match '('.
-      builder: (ctx) => AlertDialog(
-                                   ^
-lib/screens/admin_screen.dart:1410:21: Error: Can't find ')' to match '('.
-    await showDialog(
+lib/screens/map_screen.dart:357:21: Error: Expected an identifier, but got ')'.
+Try inserting an identifier before ')'.
+                    ),
                     ^
-lib/screens/admin_screen.dart:1406:62: Error: Can't find '}' to match '{'.
-  Future<void> _showEventsDialog(BuildContext context) async {
-                                                             ^
-lib/screens/admin_screen.dart:62:43: Error: Can't find '}' to match '{'.
-class AdminScreen extends StatelessWidget {
-                                          ^
-lib/screens/admin_screen.dart:1221:25: Error: The method '_showPickItemDialog' isn't defined for the class 'AdminScreen'.
- - 'AdminScreen' is from 'package:aventoria/screens/admin_screen.dart' ('lib/screens/admin_screen.dart').
-Try correcting the name to the name of an existing method, or defining a method named '_showPickItemDialog'.
-                  () => _showPickItemDialog(context)),
-                        ^^^^^^^^^^^^^^^^^^^
-lib/screens/admin_screen.dart:1255:25: Error: The method '_showAddLookDialog' isn't defined for the class 'AdminScreen'.
- - 'AdminScreen' is from 'package:aventoria/screens/admin_screen.dart' ('lib/screens/admin_screen.dart').
-Try correcting the name to the name of an existing method, or defining a method named '_showAddLookDialog'.
-                  () => _showAddLookDialog(context)),
-                        ^^^^^^^^^^^^^^^^^^
-lib/screens/admin_screen.dart:1258:25: Error: The method '_showLooksListDialog' isn't defined for the class 'AdminScreen'.
- - 'AdminScreen' is from 'package:aventoria/screens/admin_screen.dart' ('lib/screens/admin_screen.dart').
-Try correcting the name to the name of an existing method, or defining a method named '_showLooksListDialog'.
-                  () => _showLooksListDialog(context)),
-                        ^^^^^^^^^^^^^^^^^^^^
-lib/screens/admin_screen.dart:1280:27: Error: The method '_showAdminAssignDialog' isn't defined for the class 'AdminScreen'.
- - 'AdminScreen' is from 'package:aventoria/screens/admin_screen.dart' ('lib/screens/admin_screen.dart').
-Try correcting the name to the name of an existing method, or defining a method named '_showAdminAssignDialog'.
-                    () => _showAdminAssignDialog(context)),
-                          ^^^^^^^^^^^^^^^^^^^^^^
-lib/screens/admin_screen.dart:1288:25: Error: The method '_showNickRequestDialog' isn't defined for the class 'AdminScreen'.
- - 'AdminScreen' is from 'package:aventoria/screens/admin_screen.dart' ('lib/screens/admin_screen.dart').
-Try correcting the name to the name of an existing method, or defining a method named '_showNickRequestDialog'.
-                  () => _showNickRequestDialog(context)),
-                        ^^^^^^^^^^^^^^^^^^^^^^
-lib/screens/admin_screen.dart:1428:101: Error: Expected ';' after this.
-                        '${EventService.instance.isActive(entry.key) ? '🔥 АКТИВЕН сейчас' : 'спит'}'
-                                                                                          ^
+lib/screens/map_screen.dart:357:21: Error: Expected ']' before this.
+                    ),
+                    ^
 Target kernel_snapshot_program failed: Exception
 
 
@@ -76,6 +22,6 @@ Execution failed for task ':app:compileFlutterBuildRelease'.
 > Run with --scan to get full insights.
 > Get more help at https://help.gradle.org.
 
-BUILD FAILED in 12s
-Running Gradle task 'assembleRelease'...                           12.9s
+BUILD FAILED in 14s
+Running Gradle task 'assembleRelease'...                           15.2s
 Gradle task assembleRelease failed with exit code 1
