@@ -1,10 +1,49 @@
 
 Running Gradle task 'assembleRelease'...                        
-lib/screens/daily_reward_screen.dart:177:45: Error: The getter 'run' isn't defined for the class '_DailyRewardScreenState'.
- - '_DailyRewardScreenState' is from 'package:aventoria/screens/daily_reward_screen.dart' ('lib/screens/daily_reward_screen.dart').
-Try correcting the name to the name of an existing getter, or defining a getter or field named 'run'.
-    final rewardText = rune > 0 ? '$gold💰 $run🔮' : '$gold 💰';
-                                            ^^^
+lib/screens/main_screen.dart:1:1: Error: Expected a declaration, but got '['.
+[object Object]
+^
+lib/screens/main_screen.dart:1:9: Error: Expected ';' after this.
+[object Object]
+        ^^^^^^
+lib/screens/main_screen.dart:1:15: Error: Expected a declaration, but got ']'.
+[object Object]
+              ^
+lib/services/player_repository.dart:1:1: Error: Expected a declaration, but got '['.
+[object Object]
+^
+lib/services/player_repository.dart:1:9: Error: Expected ';' after this.
+[object Object]
+        ^^^^^^
+lib/services/player_repository.dart:1:15: Error: Expected a declaration, but got ']'.
+[object Object]
+              ^
+lib/screens/main_screen.dart:1:2: Error: Type 'object' not found.
+[object Object]
+ ^^^^^^
+lib/services/player_repository.dart:1:2: Error: Type 'object' not found.
+[object Object]
+ ^^^^^^
+lib/main.dart:20:1: Error: 'Object' is imported from both 'package:aventoria/screens/main_screen.dart' and 'package:aventoria/services/player_repository.dart'.
+import 'services/player_repository.dart';
+^^^^^^
+lib/main.dart:31:13: Error: Undefined name 'PlayerRepository'.
+  final v = PlayerRepository
+            ^^^^^^^^^^^^^^^^
+lib/main.dart:771:21: Error: Couldn't find constructor 'MainScreen'.
+            ? const MainScreen()
+                    ^^^^^^^^^^
+lib/main.dart:759:21: Error: The getter 'PlayerRepository' isn't defined for the class '_AventoriaAppState'.
+ - '_AventoriaAppState' is from 'package:aventoria/main.dart' ('lib/main.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'PlayerRepository'.
+        listenable: PlayerRepository.instance,
+                    ^^^^^^^^^^^^^^^^
+lib/screens/main_screen.dart:1:2: Error: 'object' isn't a type.
+[object Object]
+ ^^^^^^
+lib/services/player_repository.dart:1:2: Error: 'object' isn't a type.
+[object Object]
+ ^^^^^^
 Target kernel_snapshot_program failed: Exception
 
 
@@ -20,6 +59,6 @@ Execution failed for task ':app:compileFlutterBuildRelease'.
 > Run with --scan to get full insights.
 > Get more help at https://help.gradle.org.
 
-BUILD FAILED in 14s
-Running Gradle task 'assembleRelease'...                           15.2s
+BUILD FAILED in 10s
+Running Gradle task 'assembleRelease'...                           10.6s
 Gradle task assembleRelease failed with exit code 1
