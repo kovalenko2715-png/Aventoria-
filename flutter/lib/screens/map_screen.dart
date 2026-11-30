@@ -353,7 +353,6 @@ class _MapScreenState extends State<MapScreen> {
                                   color: Colors.white)),
                         ),
                       ),
-                      ),
                     ),
                     ],
                   );
