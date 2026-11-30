@@ -612,7 +612,7 @@ class _AventoriaAppState extends State<AventoriaApp>
               backgroundColor: const Color(0xFF151515),
               title: const Text('Ошибка обновления',
                   style: TextStyle(color: Colors.redAccent, fontSize: 16)),
-              content: Text('$e\n\nДальше скачается заново с того места, где оборвалось. Можно повторить позже — при следующем запуске игра снова предложит обновление.',
+              content: Text('$e\n\nСкачивание оборвалось — при повторе файл скачается заново. Можно повторить сейчас или позже: при следующем запуске игра снова предложит обновление.',
                   style: const TextStyle(
                       color: Colors.white70, fontSize: 12)),
               actions: [

@@ -61,18 +61,26 @@ class PlayerRepository extends ChangeNotifier {
     final clean = nick.trim();
     if (clean.length < 3 || clean.length > 16) return false;
     final db = FirebaseFirestore.instance;
-    final taken = await db
-        .collection('users')
-        .where('name', isEqualTo: clean)
-        .limit(1)
-        .get();
-    if (taken.docs.isNotEmpty) return false;
+    final userRef = db.collection('users').doc(user.uid);
+    // Атомарная бронь ника: отдельный документ в коллекции nicknames
+    // с id = ник. Два игрока одновременно — транзакция одного из них
+    // abort/увидит занятость, двойной захват невозможен.
+    final ok = await db.runTransaction<bool>((tx) async {
+      final mySnap = await tx.get(userRef);
+      if ((mySnap.data()?['nickname_set'] as bool?) == true) return false;
+      final nickRef = db.collection('nicknames').doc(clean.toLowerCase());
+      final existing = await tx.get(nickRef);
+      if (existing.exists) {
+        final owner = existing.data()?['uid']?.toString() ?? '';
+        if (owner != user.uid) return false;
+      }
+      tx.set(nickRef, {'uid': user.uid, 'name': clean});
+      tx.update(userRef, {'name': clean, 'nickname_set': true});
+      return true;
+    });
+    if (!ok) return false;
     _data = {...?_data, 'name': clean, 'nickname_set': true};
     notifyListeners();
-    await db
-        .collection('users')
-        .doc(user.uid)
-        .update({'name': clean, 'nickname_set': true});
     await db.collection('presence').doc(user.uid).set({
       'name': clean,
       'last_seen': DateTime.now().millisecondsSinceEpoch,

@@ -151,9 +151,13 @@ class ResourceService {
     await _base!.rename(old.path);
     await fresh.rename(_base!.path);
     if (old.existsSync()) old.deleteSync(recursive: true);
-    await File('${_base!.path}/resources-version.txt')
-        .writeAsString(_remoteResVersion);
-    _resourceVersion = _remoteResVersion;
+    // Фолбэк: если в релизе нет resources-version.txt — не пишем пустоту
+    // (иначе installed=false и игра вечно предлагает перекачать ресурсы).
+    final ver = _remoteResVersion.isNotEmpty
+        ? _remoteResVersion
+        : 'latest-$latestSize';
+    await File('${_base!.path}/resources-version.txt').writeAsString(ver);
+    _resourceVersion = ver;
     if (await file.exists()) await file.delete();
   }
 }

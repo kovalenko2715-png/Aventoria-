@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
@@ -28,6 +29,9 @@ class _WorldBossBattleScreenState extends State<WorldBossBattleScreen> {
   Timer? _tick;
   int _secondsLeft = WorldBossService.turnSeconds;
   bool _rewardsShown = false;
+  int _tickCount = 0;
+  bool _fastFightActive = false;
+  int _lastFastRound = -1;
 
   String? _myUid;
   String? _artId;
@@ -49,6 +53,7 @@ class _WorldBossBattleScreenState extends State<WorldBossBattleScreen> {
     _artId = _bossArt[bossId] ?? '';
     _listen();
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      _tickCount++;
       final deadline =
           (_room?['turn_deadline'] as num?)?.toInt() ?? 0;
       final left =
@@ -56,9 +61,11 @@ class _WorldBossBattleScreenState extends State<WorldBossBattleScreen> {
       if (!mounted) return;
       setState(
           () => _secondsLeft = left.clamp(0, WorldBossService.turnSeconds));
-      if (left <= 0 &&
-          _room?['status']?.toString() == 'active' &&
-          !_submitted) {
+      final active = _room?['status']?.toString() == 'active';
+      // БАГФИКС: раньше после своего хода (!_submitted == false) расчёт раунда
+      // вообще переставал вызываться — бой зависал «Ждём остальных...» навсегда.
+      // Теперь ретраим каждые 5 секунд, пока бой активен.
+      if (active && (left <= 0 || _submitted) && _tickCount % 5 == 0) {
         _tryResolve();
       }
     });
@@ -190,6 +197,42 @@ class _WorldBossBattleScreenState extends State<WorldBossBattleScreen> {
     } catch (_) {}
   }
 
+
+  /// ⚡ Быстрый бой (соло): сам выбираем зоны и проводим раунды без ожиданий.
+  Future<void> _fastFight() async {
+    if (_myUid == null || _fastFightActive) return;
+    _fastFightActive = true;
+    if (mounted) setState(() {});
+    try {
+      final parts = attackParts.keys.toList();
+      final rng = Random();
+      var guard = 0;
+      while (guard++ < 500) {
+        final r = _room;
+        if (r == null || r['status']?.toString() != 'active') break;
+        if (((_me()['hp'] as num?)?.toInt() ?? 0) <= 0) break;
+        final round = (r['round'] as num?)?.toInt() ?? 0;
+        if (_lastFastRound != round) {
+          _lastFastRound = round;
+          _submitted = false;
+          await _svc.submitSelection(
+            roomId: widget.roomId,
+            uid: _myUid!,
+            atk: parts[rng.nextInt(parts.length)],
+            atk2: _myDualWield ? parts[rng.nextInt(parts.length)] : '',
+            def: {
+              parts[rng.nextInt(parts.length)],
+              parts[rng.nextInt(parts.length)],
+            },
+          );
+        }
+        await _svc.resolveIfReady(widget.roomId, _myUid!);
+        await Future<void>.delayed(const Duration(milliseconds: 600));
+      }
+    } catch (_) {}
+    _fastFightActive = false;
+    if (mounted) setState(() {});
+  }
   // ─── UI ─────────────────────────────────────────────────────────────────
 
   Widget _bossPanel(Map<String, dynamic> r) {
@@ -529,23 +572,49 @@ class _WorldBossBattleScreenState extends State<WorldBossBattleScreen> {
                     ],
                   ),
                   const SizedBox(height: 10),
-                  Center(
-                    child: SizedBox(
-                      width: 240,
-                      height: 44,
-                      child: FilledButton(
-                        onPressed: _canStrike ? _strike : null,
-                        style: FilledButton.styleFrom(
-                            backgroundColor: const Color(0xFFB71C1C)),
-                        child: Text(
-                          _myReady
-                              ? 'Ждём остальных...'
-                              : 'УДАРИТЬ! (${_players().length} в бою)',
-                          style: const TextStyle(
-                              fontSize: 17, fontWeight: FontWeight.bold),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      SizedBox(
+                        width: 170,
+                        height: 44,
+                        child: FilledButton(
+                          onPressed: _canStrike ? _strike : null,
+                          style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFFB71C1C)),
+                          child: Text(
+                            _myReady ? 'Ждём остальных...' : 'УДАРИТЬ!',
+                            style: const TextStyle(
+                                fontSize: 15, fontWeight: FontWeight.bold),
+                          ),
                         ),
                       ),
-                    ),
+                      if (_players().length == 1) ...[
+                        const SizedBox(width: 10),
+                        SizedBox(
+                          width: 170,
+                          height: 44,
+                          child: OutlinedButton(
+                            onPressed:
+                                _fastFightActive ? null : _fastFight,
+                            style: OutlinedButton.styleFrom(
+                              side: const BorderSide(
+                                  color: Color(0x80FFD700)),
+                              backgroundColor: const Color(0xFF221D18),
+                            ),
+                            child: Text(
+                              _fastFightActive
+                                  ? '⚡ БОЙ ИДЁТ...'
+                                  : '⚡ БЫСТРЫЙ БОЙ',
+                              style: const TextStyle(
+                                  fontSize: 13,
+                                  color: kGoldColor,
+                                  fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ],
               ),
