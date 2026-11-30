@@ -70,26 +70,35 @@ class PvpService {
     try {
       // Ставка уходит в эскроу сразу: списание и создание вызова — одной
       // транзакцией. Не хватило золота — вызов не создаётся.
+      // Возврат зависших вызовов: мои pending старше 10 минут — рефанд.
+      // Запрос делаем ДО транзакции (запросы внутри транзакций запрещены),
+      // а проверку и возврат — уже внутри, по одному документу.
+      final stale = await _db
+          .collection('pvp_challenges')
+          .where('from_uid', isEqualTo: uid)
+          .where('status', isEqualTo: 'pending')
+          .limit(5)
+          .get();
+      final staleList = stale.docs
+          .map((d) => MapEntry(d.id, (d.data()['bet'] as num?)?.toInt() ?? 0))
+          .toList();
       return await _db.runTransaction<String?>((tx) async {
-        // Возврат зависших вызовов: мои pending старше 10 минут — рефанд.
-        final stale = await tx.get(_db
-            .collection('pvp_challenges')
-            .where('from_uid', isEqualTo: uid)
-            .where('status', isEqualTo: 'pending')
-            .limit(5));
         final nowMs = DateTime.now().millisecondsSinceEpoch;
-        for (final d in stale.docs) {
-          final c = d.data();
-          final cb = (c['bet'] as num?)?.toInt() ?? 0;
+        for (final e in staleList) {
+          final dref = _db.collection('pvp_challenges').doc(e.key);
+          final ds = await tx.get(dref);
+          final c = ds.data();
+          if (c == null || c['status']?.toString() != 'pending') continue;
           final created = c['created_at'] as Timestamp?;
           final isOld = created == null ||
               nowMs - created.toDate().millisecondsSinceEpoch >
                   10 * 60 * 1000;
-          if (cb > 0 && isOld) {
+          if (!isOld) continue;
+          if (e.value > 0) {
             tx.update(_db.collection('users').doc(uid),
-                {'gold': FieldValue.increment(cb)});
+                {'gold': FieldValue.increment(e.value)});
           }
-          tx.update(d.reference, {'status': 'expired'});
+          tx.update(dref, {'status': 'expired'});
         }
         final userRef = _db.collection('users').doc(uid);
         final snap = await tx.get(userRef);

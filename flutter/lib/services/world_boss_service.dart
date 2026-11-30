@@ -7,6 +7,7 @@ import '../data/game_data.dart';
 import 'battle_engine.dart';
 import 'chat_service.dart';
 import 'combat_service.dart';
+import 'event_service.dart';
 import 'items_catalog.dart';
 import 'player_repository.dart';
 
