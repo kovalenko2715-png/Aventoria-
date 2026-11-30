@@ -1,52 +1,23 @@
 
 Running Gradle task 'assembleRelease'...                        
-Warning: The plugin flutter_plugin_android_lifecycle requires Android SDK version 35 or higher.
-For more information about build configuration, see https://flutter.dev/to/review-gradle-config.
-Your project is configured to compile against Android SDK 34, but the following plugin(s) require to be compiled against a higher Android SDK version:
-- flutter_plugin_android_lifecycle compiles against Android SDK 35
-Fix this issue by compiling against the highest Android SDK version (they are backward compatible).
-Add the following to /home/runner/work/Aventoria-/Aventoria-/flutter/android/app/build.gradle:
-
-    android {
-        compileSdk = 35
-        ...
-    }
-
-lib/screens/admin_screen.dart:160:18: Error: The method 'min' isn't defined for the class 'AdminScreen'.
- - 'AdminScreen' is from 'package:aventoria/screens/admin_screen.dart' ('lib/screens/admin_screen.dart').
-Try correcting the name to the name of an existing method, or defining a method named 'min'.
-          width: min(MediaQuery.of(ctx).size.width - 64, 470),
-                 ^^^
-lib/screens/admin_screen.dart:161:19: Error: The method 'min' isn't defined for the class 'AdminScreen'.
- - 'AdminScreen' is from 'package:aventoria/screens/admin_screen.dart' ('lib/screens/admin_screen.dart').
-Try correcting the name to the name of an existing method, or defining a method named 'min'.
-          height: min(MediaQuery.of(ctx).size.height - 120, 560),
-                  ^^^
-lib/screens/admin_screen.dart:551:18: Error: The method 'min' isn't defined for the class 'AdminScreen'.
- - 'AdminScreen' is from 'package:aventoria/screens/admin_screen.dart' ('lib/screens/admin_screen.dart').
-Try correcting the name to the name of an existing method, or defining a method named 'min'.
-          width: min(MediaQuery.of(ctx).size.width - 64, 400),
-                 ^^^
-lib/screens/admin_screen.dart:737:18: Error: The method 'min' isn't defined for the class 'AdminScreen'.
- - 'AdminScreen' is from 'package:aventoria/screens/admin_screen.dart' ('lib/screens/admin_screen.dart').
-Try correcting the name to the name of an existing method, or defining a method named 'min'.
-          width: min(MediaQuery.of(ctx).size.width - 64, 470),
-                 ^^^
-lib/screens/admin_screen.dart:738:19: Error: The method 'min' isn't defined for the class 'AdminScreen'.
- - 'AdminScreen' is from 'package:aventoria/screens/admin_screen.dart' ('lib/screens/admin_screen.dart').
-Try correcting the name to the name of an existing method, or defining a method named 'min'.
-          height: min(MediaQuery.of(ctx).size.height - 120, 560),
-                  ^^^
-lib/screens/admin_screen.dart:937:18: Error: The method 'min' isn't defined for the class 'AdminScreen'.
- - 'AdminScreen' is from 'package:aventoria/screens/admin_screen.dart' ('lib/screens/admin_screen.dart').
-Try correcting the name to the name of an existing method, or defining a method named 'min'.
-          width: min(MediaQuery.of(ctx).size.width - 64, 420),
-                 ^^^
-lib/screens/admin_screen.dart:938:19: Error: The method 'min' isn't defined for the class 'AdminScreen'.
- - 'AdminScreen' is from 'package:aventoria/screens/admin_screen.dart' ('lib/screens/admin_screen.dart').
-Try correcting the name to the name of an existing method, or defining a method named 'min'.
-          height: min(MediaQuery.of(ctx).size.height - 140, 420),
-                  ^^^
+lib/services/pvp_service.dart:79:14: Error: The argument type 'Query<Map<String, dynamic>>' can't be assigned to the parameter type 'DocumentReference<Object?>'.
+ - 'Query' is from 'package:cloud_firestore/cloud_firestore.dart' ('../../../../.pub-cache/hosted/pub.dev/cloud_firestore-5.6.12/lib/cloud_firestore.dart').
+ - 'Map' is from 'dart:core'.
+ - 'DocumentReference' is from 'package:cloud_firestore/cloud_firestore.dart' ('../../../../.pub-cache/hosted/pub.dev/cloud_firestore-5.6.12/lib/cloud_firestore.dart').
+ - 'Object' is from 'dart:core'.
+            .limit(5));
+             ^
+lib/services/pvp_service.dart:81:31: Error: The getter 'docs' isn't defined for the class 'DocumentSnapshot<Object?>'.
+ - 'DocumentSnapshot' is from 'package:cloud_firestore/cloud_firestore.dart' ('../../../../.pub-cache/hosted/pub.dev/cloud_firestore-5.6.12/lib/cloud_firestore.dart').
+ - 'Object' is from 'dart:core'.
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'docs'.
+        for (final d in stale.docs) {
+                              ^^^^
+lib/services/world_boss_service.dart:565:24: Error: The getter 'EventService' isn't defined for the class 'WorldBossService'.
+ - 'WorldBossService' is from 'package:aventoria/services/world_boss_service.dart' ('lib/services/world_boss_service.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'EventService'.
+        final evMult = EventService.instance.multipliers();
+                       ^^^^^^^^^^^^
 Target kernel_snapshot_program failed: Exception
 
 
@@ -62,6 +33,6 @@ Execution failed for task ':app:compileFlutterBuildRelease'.
 > Run with --scan to get full insights.
 > Get more help at https://help.gradle.org.
 
-BUILD FAILED in 11s
-Running Gradle task 'assembleRelease'...                           11.8s
+BUILD FAILED in 14s
+Running Gradle task 'assembleRelease'...                           14.6s
 Gradle task assembleRelease failed with exit code 1
