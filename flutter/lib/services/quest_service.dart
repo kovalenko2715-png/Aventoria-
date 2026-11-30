@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'player_repository.dart';
+import 'guild_service.dart';
 import '../data/game_data.dart';
 
 class QuestState {
@@ -219,6 +220,9 @@ class QuestState {
       levelAfterLocal = levelAfter;
       statGainLocal = statGain;
     });
+
+    // Очки идут и в копилку гильдии (если игрок в гильдии)
+    await GuildService.instance.addGuildPoints(points);
 
     final mine =
         ((player.data?['my_quests'] as List<dynamic>?) ?? <dynamic>[])

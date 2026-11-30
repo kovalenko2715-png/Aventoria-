@@ -1,5 +1,4 @@
-import 'dart:math';
-
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../main.dart';
@@ -12,15 +11,14 @@ class _TopEntry {
   final int pvpWins;
   final int monsters;
   final int gold;
-  final bool isBot;
   const _TopEntry(this.name,
       {required this.level,
       required this.pvpWins,
       required this.monsters,
-      required this.gold,
-      required this.isBot});
+      required this.gold});
 }
 
+/// Зал Славы — реальный рейтинг из Firestore (коллекция `users`).
 class HallScreen extends StatefulWidget {
   const HallScreen({super.key});
 
@@ -29,17 +27,10 @@ class HallScreen extends StatefulWidget {
 }
 
 class _HallScreenState extends State<HallScreen> {
-  static const _botNames = [
-    'Альтаир', 'Брут', 'Велес', 'Гром', 'Добрыня',
-    'Елисей', 'Ждан', 'Златослав', 'Искра', 'Казимир',
-    'Людобор', 'Мирослав', 'Никита', 'Олег', 'Перун',
-    'Радомир', 'Святогор', 'Твердислав', 'Умар', 'Фрол',
-    'Храбр', 'Цветан', 'Часлав', 'Шурик', 'Юрий',
-    'Яромир', 'Богдан', 'Владимир', 'Глеб', 'Денис'
-  ];
-
   String _tab = 'level';
-  List<_TopEntry> _shown = const [];
+  List<_TopEntry> _all = const [];
+  bool _loading = true;
+  String? _error;
 
   @override
   void initState() {
@@ -47,7 +38,7 @@ class _HallScreenState extends State<HallScreen> {
     _refresh();
   }
 
-  List<_TopEntry> _keyOf(List<_TopEntry> list, String tab) {
+  List<_TopEntry> _sorted(String tab) {
     int value(_TopEntry p) {
       switch (tab) {
         case 'level':
@@ -61,29 +52,49 @@ class _HallScreenState extends State<HallScreen> {
       }
     }
 
-    final sorted = List<_TopEntry>.from(list)..sort((a, b) => value(b) - value(a));
-    return sorted;
+    final list = List<_TopEntry>.from(_all)..sort((a, b) => value(b) - value(a));
+    return list;
   }
 
-  void _refresh() {
-    final player = PlayerRepository.instance;
-    final stats = player.data?['stats_pvp'] as Map<String, dynamic>? ?? const {};
-    final list = [
-      _TopEntry(player.name,
-          level: player.level,
+  Future<void> _refresh() async {
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
+    try {
+      final snap = await FirebaseFirestore.instance
+          .collection('users')
+          .limit(200)
+          .get();
+      final entries = <_TopEntry>[];
+      for (final d in snap.docs) {
+        final data = d.data();
+        final name = (data['name'] as String? ?? '').trim();
+        if (name.isEmpty || name == 'Герой') continue;
+        final stats =
+            data['stats_pvp'] as Map<String, dynamic>? ?? const {};
+        entries.add(_TopEntry(
+          name,
+          level: (data['level'] as num?)?.toInt() ?? 1,
           pvpWins: (stats['pvp_wins'] as num?)?.toInt() ?? 0,
           monsters: (stats['monsters'] as num?)?.toInt() ?? 0,
-          gold: player.gold,
-          isBot: false),
-      for (final name in _botNames)
-        _TopEntry(name,
-            level: Random().nextInt(50) + 1,
-            pvpWins: Random().nextInt(100),
-            monsters: Random().nextInt(500),
-            gold: Random().nextInt(10000),
-            isBot: true),
-    ];
-    setState(() => _shown = _keyOf(list, _tab));
+          gold: (data['gold'] as num?)?.toInt() ?? 0,
+        ));
+      }
+      if (!mounted) return;
+      setState(() {
+        _all = entries;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = 'Не удалось загрузить рейтинг:\n$e';
+      });
+    }
   }
 
   String _rankPrefix(int index) {
@@ -118,21 +129,9 @@ class _HallScreenState extends State<HallScreen> {
     }
   }
 
-  String _valueName() {
-    switch (_tab) {
-      case 'level':
-        return 'очков';
-      case 'pvp':
-        return 'побед';
-      case 'monsters':
-        return 'монстров';
-      default:
-        return 'золота';
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
+    final shown = _sorted(_tab);
     final playerName = PlayerRepository.instance.name;
     const tabs = [
       ('level', '🏆 УРОВЕНЬ'),
@@ -160,10 +159,7 @@ class _HallScreenState extends State<HallScreen> {
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 6),
                     child: OutlinedButton(
-                      onPressed: () => setState(() {
-                        _tab = id;
-                        _shown = _keyOf(_shown, id);
-                      }),
+                      onPressed: () => setState(() => _tab = id),
                       style: OutlinedButton.styleFrom(
                         side: BorderSide(
                             color: _tab == id
@@ -187,69 +183,85 @@ class _HallScreenState extends State<HallScreen> {
           ),
           const Divider(color: Color(0x4DFFD700)),
           Expanded(
-            child: _shown.isEmpty
-                ? const Center(
-                    child: Text('Нет данных для отображения.\nНажмите ОБНОВИТЬ',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: Color(0xFF999999), fontSize: 18)))
-                : ListView.builder(
-                    padding: const EdgeInsets.all(10),
-                    itemCount: _shown.length,
-                    itemBuilder: (context, i) {
-                      final p = _shown[i];
-                      final top3 = i < 3;
-                      var displayName = p.name;
-                      if (p.isBot) {
-                        displayName = '🤖 $displayName';
-                      } else if (displayName == playerName) {
-                        displayName = '⭐ $displayName (Вы)';
-                      }
-                      final valueStr = _tab == 'gold'
-                          ? '${_formatNumber(_value(p))}💰'
-                          : '${_value(p)}';
-                      return Column(
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 5),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(
-                                  '${_rankPrefix(i)}${i + 1}.',
-                                  style: TextStyle(
-                                      color: top3
-                                          ? kGoldColor
-                                          : const Color(0xFFCCCCCC),
-                                      fontSize: top3 ? 18 : 15),
-                                ),
-                                const SizedBox(width: 10),
-                                Text(displayName,
-                                    style: TextStyle(
-                                        color: top3
-                                            ? kGoldColor
-                                            : const Color(0xFFE5E5E5),
-                                        fontSize: top3 ? 18 : 15)),
-                                Text(
-                                  ' — $valueStr ${_valueName()}',
-                                  style: TextStyle(
-                                      color: top3
-                                          ? const Color(0xFF80FF80)
-                                          : const Color(0xFFB3B3B3),
-                                      fontSize: top3 ? 18 : 15),
-                                ),
-                                if (_tab == 'level')
-                                  Text(' [Уровень ${p.level}]',
-                                      style: const TextStyle(
-                                          color: kRuneBlue, fontSize: 15)),
-                              ],
-                            ),
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : _error != null
+                    ? Center(
+                        child: Text(_error!,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                                color: Color(0xFFFF8080), fontSize: 14)))
+                    : shown.isEmpty
+                        ? const Center(
+                            child: Text(
+                                'Пока никто не попал в Зал Славы.\nНажми ОБНОВИТЬ',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                    color: Color(0xFF999999), fontSize: 18)))
+                        : ListView.builder(
+                            padding: const EdgeInsets.all(10),
+                            itemCount: shown.length,
+                            itemBuilder: (context, i) {
+                              final p = shown[i];
+                              final top3 = i < 3;
+                              final isMe = p.name == playerName;
+                              final displayName = isMe
+                                  ? '⭐ ${p.name} (ты)'
+                                  : p.name;
+                              final valueStr = _tab == 'gold'
+                                  ? '${_formatNumber(_value(p))}💰'
+                                  : '${_value(p)}';
+                              return Column(
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                        vertical: 5),
+                                    child: Row(
+                                      children: [
+                                        Text(
+                                          '${_rankPrefix(i)}${i + 1}.',
+                                          style: TextStyle(
+                                              color: top3
+                                                  ? kGoldColor
+                                                  : const Color(0xFFCCCCCC),
+                                              fontSize: top3 ? 17 : 14),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Text(displayName,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                  color: isMe
+                                                      ? kGoldColor
+                                                      : const Color(
+                                                          0xFFE5E5E5),
+                                                  fontSize: 14)),
+                                        ),
+                                        Text('Ур. ${p.level}',
+                                            style: const TextStyle(
+                                                color: Color(0xFF999999),
+                                                fontSize: 11)),
+                                        const SizedBox(width: 10),
+                                        Text(valueStr,
+                                            style: TextStyle(
+                                                color: top3
+                                                    ? kGoldColor
+                                                    : const Color(
+                                                        0xFFCCCCCC),
+                                                fontSize: 14,
+                                                fontWeight:
+                                                    FontWeight.bold)),
+                                      ],
+                                    ),
+                                  ),
+                                  if (i < shown.length - 1)
+                                    const Divider(
+                                        color: Color(0x1AFFD700),
+                                        height: 1),
+                                ],
+                              );
+                            },
                           ),
-                          if (i == 2 && _shown.length > 3)
-                            const Divider(color: Color(0x4DFFD700)),
-                        ],
-                      );
-                    },
-                  ),
           ),
         ],
       ),
