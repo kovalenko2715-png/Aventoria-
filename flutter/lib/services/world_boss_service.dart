@@ -306,9 +306,11 @@ class WorldBossService {
         sels[uid] = raw is Map
             ? Map<String, dynamic>.from(raw)
             : {
-                'atk': parts[Random((room['round_seed'] as num).toInt() +
-                        uid.hashCode.abs())
-                    .nextInt(parts.length)],
+                'atk': parts[Random(((room['round_seed'] as num?)
+                            ?.toInt() ??
+                        1) +
+                    uid.hashCode.abs())
+                .nextInt(parts.length)],
                 'def': <String>[],
               };
       }
@@ -520,46 +522,73 @@ class WorldBossService {
     return loot;
   }
 
-  /// Забрать свои награды за комнату (один раз на комнату).
+  /// Забрать свои награды за комнату. ОДНА транзакция: пометка «получено»,
+  /// предметы, золото и опыт — атомарно, двойная выдача невозможна.
   Future<String> claimRoomRewards(String roomId) async {
     final player = PlayerRepository.instance;
+    final uid = player.uid ?? '';
+    if (uid.isEmpty) return 'no';
     try {
-      final claimed = Map<String, dynamic>.from(
-          player.data?['boss_rewarded'] as Map<dynamic, dynamic>? ?? {});
-      if (claimed[roomId] == true) return 'already';
-      final snap = await _db.collection('boss_rooms').doc(roomId).get();
-      final room = snap.data();
-      if (room == null || room['status']?.toString() != 'finished') {
-        return 'no';
-      }
-      final uid = player.uid ?? '';
-      final loot = Map<String, dynamic>.from(
-          room['loot'] as Map<dynamic, dynamic>? ?? {});
-      final mine = loot[uid] as Map<dynamic, dynamic>?;
-      if (mine == null) {
+      final userRef = _db.collection('users').doc(uid);
+      final result = await _db.runTransaction<String>((tx) async {
+        final userSnap = await tx.get(userRef);
+        final user = userSnap.data() ?? const <String, dynamic>{};
+        final claimed = Map<String, dynamic>.from(
+            user['boss_rewarded'] as Map<dynamic, dynamic>? ?? const {});
+        if (claimed[roomId] == true) return 'already';
+        final roomSnap =
+            await tx.get(_db.collection('boss_rooms').doc(roomId));
+        final room = roomSnap.data();
+        if (room == null || room['status']?.toString() != 'finished') {
+          return 'no';
+        }
+        final loot = Map<String, dynamic>.from(
+            room['loot'] as Map<dynamic, dynamic>? ?? const {});
+        final mine = loot[uid] as Map<dynamic, dynamic>?;
         claimed[roomId] = true;
-        await player.replaceField('boss_rewarded', claimed);
-        return 'no';
-      }
-      final items = ((mine['items'] as List?) ?? const [])
-          .whereType<Map<dynamic, dynamic>>();
-      for (final it in items) {
-        await player.addInventoryItem({
-          'id': it['id'],
-          'name': it['name'],
-          'icon': it['icon'],
-          'quantity': (it['quantity'] as num?)?.toInt() ?? 1,
+        if (mine == null) {
+          tx.update(userRef, {'boss_rewarded': claimed});
+          return 'no';
+        }
+        final inv = List<dynamic>.from(
+            (user['inventory'] as List<dynamic>?) ?? const []);
+        for (final it in ((mine['items'] as List?) ?? const [])
+            .whereType<Map<dynamic, dynamic>>()) {
+          inv.add({
+            'id': it['id'],
+            'name': it['name'],
+            'icon': it['icon'],
+            'quantity': (it['quantity'] as num?)?.toInt() ?? 1,
+          });
+        }
+        final won = room['outcome']?.toString() == 'players';
+        final evMult = EventService.instance.multipliers();
+        final goldGain =
+            (((mine['gold'] as num?)?.toInt() ?? 0) * evMult.gold).round();
+        final expGain =
+            (((mine['exp'] as num?)?.toInt() ?? 0) * evMult.exp).round();
+        final levelBefore = (user['level'] as num?)?.toInt() ?? 1;
+        final oldExp = (user['exp'] as num?)?.toInt() ?? 0;
+        final newExp = oldExp + expGain;
+        final levelAfter = 1 + newExp ~/ kExpPerLevel;
+        final statGain = levelAfter > levelBefore
+            ? (levelAfter - levelBefore) * 3
+            : 0;
+        tx.update(userRef, {
+          'inventory': inv,
+          'boss_rewarded': claimed,
+          'gold': FieldValue.increment(goldGain),
+          'exp': newExp,
+          'level': levelAfter,
+          'stat_points': FieldValue.increment(statGain),
+          'stats_pvp.monsters': FieldValue.increment(won ? 1 : 0),
+          'stats_pvp.earned': FieldValue.increment(won ? goldGain : 0),
         });
-      }
-      final won = room['outcome']?.toString() == 'players';
-      await player.grantBattleRewards(
-        gold: (mine['gold'] as num?)?.toInt() ?? 0,
-        exp: (mine['exp'] as num?)?.toInt() ?? 0,
-        victory: won,
-      );
-      claimed[roomId] = true;
-      await player.replaceField('boss_rewarded', claimed);
-      return won ? 'win' : 'lose';
+        return won ? 'win' : 'lose';
+      });
+      final fresh = await userRef.get();
+      player.applyData(fresh.data());
+      return result;
     } catch (_) {
       return 'error';
     }

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
@@ -234,6 +236,107 @@ class PlayerRepository extends ChangeNotifier {
     await updateField('equipment', equipment);
   }
 
+
+  /// Покупка в лавке одной транзакцией: проверка баланса, списание
+  /// и добавление предмета атомарно — нельзя потерять деньги или вещь.
+  Future<bool> buyItem({
+    required String id,
+    required Map<String, dynamic> info,
+    required int gold,
+    required int rune,
+  }) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return false;
+    final ref = FirebaseFirestore.instance.collection('users').doc(uid);
+    final instance = <String, dynamic>{
+      'id': id,
+      'icon': info['icon'] ?? '📦',
+      'name': info['name'],
+      'level': info['level'] ?? 1,
+      'type': info['type'],
+      'slot': info['slot'],
+      'description': info['description'],
+      'durability': info['durability'] ?? -1,
+      'price': gold > 0 ? gold : rune,
+      'requirements': info['requirements'] ?? const {},
+      'bonuses': info['bonuses'] ?? const {},
+    };
+    final ok = await FirebaseFirestore.instance
+        .runTransaction<bool>((tx) async {
+      final snap = await tx.get(ref);
+      final cur = snap.data() ?? const {};
+      final haveGold = (cur['gold'] as num?)?.toInt() ?? 0;
+      final haveRune = (cur['rune'] as num?)?.toInt() ?? 0;
+      if (haveGold < gold || haveRune < rune) return false;
+      final inv = List<dynamic>.from(
+          (cur['inventory'] as List<dynamic>?) ?? const []);
+      inv.add(instance);
+      tx.update(ref, {
+        'gold': FieldValue.increment(-gold),
+        'rune': FieldValue.increment(-rune),
+        'inventory': inv,
+      });
+      return true;
+    });
+    if (!ok || _data == null) return ok;
+    final inv = List<dynamic>.from(inventory)..add(instance);
+    applyData({
+      ..._data!,
+      'gold': ((_data!['gold'] as num?)?.toInt() ?? 0) - gold,
+      'rune': ((_data!['rune'] as num?)?.toInt() ?? 0) - rune,
+      'inventory': inv,
+    });
+    return true;
+  }
+
+  /// Продажа одной транзакцией: убираем КОНКРЕТНЫЙ экземпляр (сравнение по
+  /// содержимому, не по индексу — инвентарь мог синхронизироваться) + золото.
+  Future<bool> sellItem(Map<String, dynamic> instance, int price) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return false;
+    String key;
+    try {
+      key = jsonEncode(instance);
+    } catch (_) {
+      return false;
+    }
+    final ref = FirebaseFirestore.instance.collection('users').doc(uid);
+    final ok = await FirebaseFirestore.instance
+        .runTransaction<bool>((tx) async {
+      final snap = await tx.get(ref);
+      final cur = snap.data() ?? const {};
+      final inv = List<dynamic>.from(
+          (cur['inventory'] as List<dynamic>?) ?? const []);
+      var idx = -1;
+      for (var i = 0; i < inv.length; i++) {
+        try {
+          if (jsonEncode(inv[i]) == key) { idx = i; break; }
+        } catch (_) {}
+      }
+      if (idx < 0) return false;
+      inv.removeAt(idx);
+      tx.update(ref, {
+        'inventory': inv,
+        'gold': FieldValue.increment(price),
+      });
+      return true;
+    });
+    if (!ok || _data == null) return ok;
+    final inv = List<dynamic>.from(inventory);
+    var idx = -1;
+    for (var i = 0; i < inv.length; i++) {
+      try {
+        if (jsonEncode(inv[i]) == key) { idx = i; break; }
+      } catch (_) {}
+    }
+    if (idx >= 0) inv.removeAt(idx);
+    applyData({
+      ..._data!,
+      'inventory': inv,
+      'gold': ((_data!['gold'] as num?)?.toInt() ?? 0) + price,
+    });
+    return true;
+  }
   Future<void> replaceField(String key, Object value) async {
     _data = {...?_data, key: value};
     notifyListeners();
@@ -241,7 +344,7 @@ class PlayerRepository extends ChangeNotifier {
   }
 }
 
-const int _expPerLevel = 300;
+const int kExpPerLevel = 300;
 
 class BattleRewardResult {
   final int goldGained;
@@ -290,7 +393,7 @@ extension BattleRewards on PlayerRepository {
       final levelBefore = (current['level'] as num?)?.toInt() ?? 1;
       final oldExp = (current['exp'] as num?)?.toInt() ?? 0;
       final newExp = oldExp + expMult;
-      final levelAfter = 1 + newExp ~/ _expPerLevel;
+      final levelAfter = 1 + newExp ~/ kExpPerLevel;
       final statGain = levelAfter > levelBefore ? (levelAfter - levelBefore) * 3 : 0;
 
       tx.update(ref, {
@@ -299,7 +402,7 @@ extension BattleRewards on PlayerRepository {
         'level': levelAfter,
         'stat_points': FieldValue.increment(statGain),
         'stats_pvp.monsters': FieldValue.increment(victory ? 1 : 0),
-        'stats_pvp.earned': FieldValue.increment(goldMult),
+        'stats_pvp.earned': FieldValue.increment(victory ? goldMult : 0),
       });
 
       return BattleRewardResult(
@@ -316,7 +419,8 @@ extension BattleRewards on PlayerRepository {
           _data!['stats_pvp'] as Map<String, dynamic>? ?? const {});
       stats['monsters'] =
           ((stats['monsters'] as num?)?.toInt() ?? 0) + (victory ? 1 : 0);
-      stats['earned'] = ((stats['earned'] as num?)?.toInt() ?? 0) + goldMult;
+      stats['earned'] = ((stats['earned'] as num?)?.toInt() ?? 0) +
+          (victory ? goldMult : 0);
       applyData({
         ..._data!,
         'gold': goldMult + ((_data!['gold'] as num?)?.toInt() ?? 0),

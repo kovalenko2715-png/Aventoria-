@@ -66,26 +66,92 @@ class PvpService {
     final player = PlayerRepository.instance;
     final uid = player.uid;
     if (uid == null || uid == toUid) return null;
-    final ref = await _db.collection('pvp_challenges').add({
-      'from_uid': uid,
-      'from_name': player.name,
-      'from_level': player.level,
-      'from_rating': myRating,
-      'to_uid': toUid,
-      'to_name': toDoc['name']?.toString() ?? '???',
-      'to_level': (toDoc['level'] as num?)?.toInt() ?? 1,
-      'bet': bet,
-      'status': 'pending',
-      'created_at': FieldValue.serverTimestamp(),
-    });
-    return ref.id;
+    if (bet < 0) return null;
+    try {
+      // Ставка уходит в эскроу сразу: списание и создание вызова — одной
+      // транзакцией. Не хватило золота — вызов не создаётся.
+      return await _db.runTransaction<String?>((tx) async {
+        // Возврат зависших вызовов: мои pending старше 10 минут — рефанд.
+        final stale = await tx.get(_db
+            .collection('pvp_challenges')
+            .where('from_uid', isEqualTo: uid)
+            .where('status', isEqualTo: 'pending')
+            .limit(5));
+        final nowMs = DateTime.now().millisecondsSinceEpoch;
+        for (final d in stale.docs) {
+          final c = d.data();
+          final cb = (c['bet'] as num?)?.toInt() ?? 0;
+          final created = c['created_at'] as Timestamp?;
+          final isOld = created == null ||
+              nowMs - created.toDate().millisecondsSinceEpoch >
+                  10 * 60 * 1000;
+          if (cb > 0 && isOld) {
+            tx.update(_db.collection('users').doc(uid),
+                {'gold': FieldValue.increment(cb)});
+          }
+          tx.update(d.reference, {'status': 'expired'});
+        }
+        final userRef = _db.collection('users').doc(uid);
+        final snap = await tx.get(userRef);
+        final haveGold = (snap.data()?['gold'] as num?)?.toInt() ?? 0;
+        if (haveGold < bet) return null;
+        if (bet > 0) {
+          tx.update(userRef, {'gold': FieldValue.increment(-bet)});
+        }
+        final ref = _db.collection('pvp_challenges').doc();
+        tx.set(ref, {
+          'from_uid': uid,
+          'from_name': player.name,
+          'from_level': player.level,
+          'from_rating': myRating,
+          'to_uid': toUid,
+          'to_name': toDoc['name']?.toString() ?? '???',
+          'to_level': (toDoc['level'] as num?)?.toInt() ?? 1,
+          'bet': bet,
+          'escrowed': bet > 0,
+          'status': 'pending',
+          'created_at': FieldValue.serverTimestamp(),
+        });
+        return ref.id;
+      });
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> respondChallenge(String challengeId, bool accept) async {
-    await _db
-        .collection('pvp_challenges')
-        .doc(challengeId)
-        .update({'status': accept ? 'accepted' : 'declined'});
+    final myUid = PlayerRepository.instance.uid;
+    if (myUid == null) return;
+    final ref = _db.collection('pvp_challenges').doc(challengeId);
+    await _db.runTransaction((tx) async {
+      final snap = await tx.get(ref);
+      final c = snap.data();
+      if (c == null || c['status']?.toString() != 'pending') return;
+      if (c['to_uid']?.toString() != myUid) return;
+      final bet = (c['bet'] as num?)?.toInt() ?? 0;
+      final fromUid = c['from_uid']?.toString() ?? '';
+      if (accept && bet > 0) {
+        // Принимающий тоже вносит ставку в эскроу. Не хватило — автоотказ.
+        final userRef = _db.collection('users').doc(myUid);
+        final us = await tx.get(userRef);
+        final haveGold = (us.data()?['gold'] as num?)?.toInt() ?? 0;
+        if (haveGold < bet) {
+          if (fromUid.isNotEmpty) {
+            tx.update(_db.collection('users').doc(fromUid),
+                {'gold': FieldValue.increment(bet)});
+          }
+          tx.update(ref, {'status': 'declined'});
+          return;
+        }
+        tx.update(userRef, {'gold': FieldValue.increment(-bet)});
+      }
+      if (!accept && bet > 0 && fromUid.isNotEmpty) {
+        // Отказ — возвращаем ставку вызвавшему.
+        tx.update(_db.collection('users').doc(fromUid),
+            {'gold': FieldValue.increment(bet)});
+      }
+      tx.update(ref, {'status': accept ? 'accepted' : 'declined'});
+    });
   }
 
   /// Живой поток вызовов, адресованных мне (их надо принять/отклонить).
@@ -185,6 +251,12 @@ class PvpService {
         myUid: _myCombatSnapshot(),
       },
       'bet': (challenge['bet'] as num?)?.toInt() ?? 0,
+      'escrow': ((challenge['bet'] as num?)?.toInt() ?? 0) > 0
+          ? <String, dynamic>{
+              fromUid: (challenge['bet'] as num?)?.toInt() ?? 0,
+              myUid: (challenge['bet'] as num?)?.toInt() ?? 0,
+            }
+          : const <String, dynamic>{},
       'round': 0,
       'round_seed': Random().nextInt(1 << 31),
       'status': 'active',
@@ -283,10 +355,11 @@ class PvpService {
           .map((e) => Map<String, dynamic>.from(e as Map))
           .toList();
 
+      final rng = Random(seed);
       final first = ps[round % 2];
       final second = ps[(round + 1) % 2];
       _strike(
-        rng: Random(seed),
+        rng: rng,
         atkUid: first,
         defUid: second,
         sels: sels,
@@ -301,7 +374,7 @@ class PvpService {
           _alive(statsOf, first) &&
           _alive(statsOf, second)) {
         _strike(
-          rng: Random(seed),
+          rng: rng,
           atkUid: first,
           defUid: second,
           sels: sels,
@@ -313,7 +386,7 @@ class PvpService {
       }
       if (_alive(statsOf, first) && _alive(statsOf, second)) {
         _strike(
-          rng: Random(seed),
+          rng: rng,
           atkUid: second,
           defUid: first,
           sels: sels,
@@ -327,7 +400,7 @@ class PvpService {
             _alive(statsOf, first) &&
             _alive(statsOf, second)) {
           _strike(
-            rng: Random(seed),
+            rng: rng,
             atkUid: second,
             defUid: first,
             sels: sels,
@@ -453,58 +526,76 @@ class PvpService {
 
   // ─── НАГРАДЫ ПОСЛЕ БОЯ ───────────────────────────────────────────────
 
-  /// Выдаёт награду за завершённый бой моей стороне. Один раз на бой.
+  /// Выдаёт награду за завершённый бой. ОДНА транзакция: пометка
+  /// «получено», рейтинг, ставка, опыт/уровень — атомарно, двойная
+  /// выдача и создание золота из воздуха невозможны.
   Future<String> grantRewards(String battleId) async {
     final player = PlayerRepository.instance;
     try {
-      // Уже получил награду за этот бой?
-      final claimed = Map<String, dynamic>.from(
-          player.data?['pvp_rewarded'] as Map<String, dynamic>? ?? {});
-      if (claimed[battleId] == true) return 'already';
-
-      final snap = await _db.collection('pvp_battles').doc(battleId).get();
-      final b = snap.data();
-      if (b == null || b['status']?.toString() != 'finished') return 'no';
       final myUid = player.uid ?? '';
-      final winner = b['winner']?.toString() ?? '';
-      if (winner.isEmpty) return 'no';
+      if (myUid.isEmpty) return 'no';
+      final userRef = _db.collection('users').doc(myUid);
+      final result = await _db.runTransaction<String>((tx) async {
+        final userSnap = await tx.get(userRef);
+        final user = userSnap.data() ?? const <String, dynamic>{};
+        final claimed = Map<String, dynamic>.from(
+            user['pvp_rewarded'] as Map<dynamic, dynamic>? ?? const {});
+        if (claimed[battleId] == true) return 'already';
+        final bSnap =
+            await tx.get(_db.collection('pvp_battles').doc(battleId));
+        final b = bSnap.data();
+        if (b == null || b['status']?.toString() != 'finished') return 'no';
+        final winner = b['winner']?.toString() ?? '';
+        if (winner.isEmpty) return 'no';
+        final ps = (b['ps'] as List<dynamic>? ?? const [])
+            .map((e) => e.toString())
+            .toList();
+        final foeUid = ps.firstWhere((u) => u != myUid, orElse: () => myUid);
+        final combat = Map<String, dynamic>.from(
+            b['combat'] as Map<dynamic, dynamic>? ?? const {});
+        final foeStats = Map<String, dynamic>.from(
+            combat[foeUid] as Map<dynamic, dynamic>? ?? const {});
+        final foeLevel = (foeStats['level'] as num?)?.toInt() ?? 1;
+        final bet = (b['bet'] as num?)?.toInt() ?? 0;
+        final escrow = Map<String, dynamic>.from(
+            b['escrow'] as Map<dynamic, dynamic>? ?? const {});
+        final iWon = winner == myUid;
 
-      final ps = (b['ps'] as List<dynamic>? ?? const [])
-          .map((e) => e.toString())
-          .toList();
-      final foeUid = ps.firstWhere((u) => u != myUid, orElse: () => myUid);
-      final combat = Map<String, dynamic>.from(
-          b['combat'] as Map<String, dynamic>? ?? const {});
-      final myStats = Map<String, dynamic>.from(
-          combat[myUid] as Map<String, dynamic>? ?? const {});
-      final foeStats = Map<String, dynamic>.from(
-          combat[foeUid] as Map<String, dynamic>? ?? const {});
-      final foeLevel = (foeStats['level'] as num?)?.toInt() ?? 1;
-      final bet = (b['bet'] as num?)?.toInt() ?? 0;
-      final iWon = winner == myUid;
+        final curRating = (user['rating'] as num?)?.toInt() ?? 1000;
+        final newRating = curRating + (iWon ? ratingWin : -ratingLose);
+        final levelBefore = (user['level'] as num?)?.toInt() ?? 1;
+        final oldExp = (user['exp'] as num?)?.toInt() ?? 0;
+        final exp = iWon ? 20 + foeLevel * 6 : 8 + foeLevel * 2;
+        final newExp = oldExp + exp;
+        final levelAfter = 1 + newExp ~/ kExpPerLevel;
+        final statGain =
+            levelAfter > levelBefore ? (levelAfter - levelBefore) * 3 : 0;
 
-      claimed[battleId] = true;
-      final curRating = (myStats['rating'] as num?)?.toInt() ?? myRating;
-      final newRating = curRating + (iWon ? ratingWin : -ratingLose);
-      await player.replaceField('rating', newRating);
-      player.applyData({...?player.data, 'rating': newRating});
-      if (bet > 0) {
-        final moved = await player.spendCurrency(gold: iWon ? -bet : bet, rune: 0);
-        if (!moved) {
-          // Ставку не удалось перевести (не хватило золота) — просто пропускаем.
+        // Ставка. Новые бои: обе стороны внесли ставку в эскроу заранее —
+        // победитель забирает свою ставку назад + приз (2×bet).
+        // У проигравшего золото списано при вызове/приёме вызова.
+        var goldDelta = 0;
+        if (bet > 0) {
+          goldDelta = escrow.isNotEmpty
+              ? (iWon ? bet * 2 : 0)
+              : (iWon ? bet : -bet);
         }
-      }
-      final exp = iWon ? 20 + foeLevel * 6 : 8 + foeLevel * 2;
-      await player.grantBattleRewards(gold: 0, exp: exp, victory: iWon);
-      await player.replaceField('pvp_rewarded', claimed);
-
-      final stats = Map<String, dynamic>.from(
-          player.data?['stats_pvp'] as Map<String, dynamic>? ?? const {});
-      if (iWon) {
-        stats['pvp_wins'] = ((stats['pvp_wins'] as num?)?.toInt() ?? 0) + 1;
-      }
-      await player.replaceField('stats_pvp', stats);
-      return iWon ? 'win' : 'lose';
+        claimed[battleId] = true;
+        tx.update(userRef, {
+          'rating': newRating,
+          'gold': FieldValue.increment(goldDelta),
+          'exp': newExp,
+          'level': levelAfter,
+          'stat_points': FieldValue.increment(statGain),
+          'pvp_rewarded': claimed,
+          'stats_pvp.pvp_wins': FieldValue.increment(iWon ? 1 : 0),
+          'stats_pvp.earned': FieldValue.increment(iWon ? goldDelta : 0),
+        });
+        return iWon ? 'win' : 'lose';
+      });
+      final fresh = await userRef.get();
+      player.applyData(fresh.data());
+      return result;
     } catch (_) {
       return 'error';
     }

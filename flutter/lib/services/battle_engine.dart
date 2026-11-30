@@ -126,7 +126,8 @@ class MobDatabase {
         expMax: 1000),
   ];
 
-  static MobDef byId(String id) => mobs.firstWhere((m) => m.id == id);
+  static MobDef byId(String id) =>
+      mobs.firstWhere((m) => m.id == id, orElse: () => mobs.first);
 }
 
 /// Боец: снапшот боевых характеристик на момент боя.
@@ -252,8 +253,12 @@ class BattleEngine extends ChangeNotifier {
   String? get lastMobAttack => _mobAttack;
   Set<String> get mobDefense => Set.unmodifiable(_mobDefense);
 
-  int get expReward => mob.expMin + _rng.nextInt(mob.expMax - mob.expMin + 1);
-  int get goldReward => mob.goldMin + _rng.nextInt(mob.goldMax - mob.goldMin + 1);
+  /// Награды фиксируются при первом чтении: раньше геттеры переролливали
+  /// при каждом обращении, и выданная награда могла отличаться от показанной.
+  late final int expReward =
+      mob.expMin + _rng.nextInt(mob.expMax - mob.expMin + 1);
+  late final int goldReward =
+      mob.goldMin + _rng.nextInt(mob.goldMax - mob.goldMin + 1);
 
   int rollDamage(Fighter attacker, Fighter defender, String part,
       {double power = 1.0, bool crit = false}) {

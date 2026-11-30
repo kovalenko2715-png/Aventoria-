@@ -83,7 +83,8 @@ class _MarketScreenState extends State<MarketScreen>
       }
       return;
     }
-    final ok = await player.spendCurrency(gold: payGold, rune: payRune);
+    final ok = await player.buyItem(
+        id: id, info: info, gold: payGold, rune: payRune);
     if (!ok) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -91,19 +92,6 @@ class _MarketScreenState extends State<MarketScreen>
       }
       return;
     }
-    await player.addInventoryItem({
-      'id': id,
-      'icon': info['icon'] ?? '📦',
-      'name': info['name'],
-      'level': info['level'] ?? 1,
-      'type': info['type'],
-      'slot': info['slot'],
-      'description': info['description'],
-      'durability': info['durability'] ?? -1,
-      'price': _mode == Mode.gold ? goldPrice : runePrice,
-      'requirements': info['requirements'] ?? const {},
-      'bonuses': info['bonuses'] ?? const {},
-    });
     if (mounted) {
       setState(() {});
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -422,10 +410,7 @@ class _MarketScreenState extends State<MarketScreen>
                     );
                     if (ok == true) {
                       final p = PlayerRepository.instance;
-                      final inv = List<dynamic>.from(p.inventory)
-                        ..removeAt(index);
-                      await p.replaceInventory(inv);
-                      await p.spendCurrency(gold: -sellPrice, rune: 0);
+                      await p.sellItem(instance, sellPrice);
                       if (mounted) {
                         setState(() {});
                       }
