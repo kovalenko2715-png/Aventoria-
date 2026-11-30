@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../main.dart';
 import '../services/audio_manager.dart';
 import '../services/chat_service.dart';
+import '../services/daily_reward_service.dart';
 import '../services/event_service.dart';
 import '../services/item_drafts.dart';
 import '../services/items_catalog.dart';
@@ -21,6 +22,7 @@ import 'arena_screen.dart';
 import 'auction_screen.dart';
 import 'bosses_screen.dart';
 import 'chat_screen.dart';
+import 'daily_reward_screen.dart';
 import 'guild_screen.dart';
 import 'inventory_screen.dart';
 import 'looks_screen.dart';
@@ -262,6 +264,13 @@ class _MainScreenState extends State<MainScreen>
       // Планируем push-уведомления о пробуждении боссов (работают и при закрытой игре).
       PushNotify.instance.scheduleBossWindows();
     }
+    // Ежедневная награда: если сегодня ещё не забирали — красиво
+    // показываем календарь сразу после входа.
+    if (mounted &&
+        _player.isLoaded &&
+        DailyRewardService.canClaim(_player.data)) {
+      _openModule('Ежедневка');
+    }
     if (mounted) setState(() => _loading = false);
   }
 
@@ -311,6 +320,9 @@ class _MainScreenState extends State<MainScreen>
         return;
       case 'Гильдия':
         push(const GuildScreen());
+        return;
+      case 'Ежедневка':
+        push(const DailyRewardScreen());
         return;
       case 'Арена':
         push(const ArenaScreen());
@@ -738,6 +750,7 @@ class _MainScreenState extends State<MainScreen>
       ('Инвентарь', moduleAction('Инвентарь')),
       ('Аукцион', moduleAction('Аукцион')),
       ('Задания', moduleAction('Задания')),
+      ('🎁 Ежедневная награда', moduleAction('Ежедневка')),
       ('Почта', moduleAction('Почта')),
       ('Настройки', moduleAction('Настройки')),
       if (_adminRank > 0) ('👑 Админ панель', moduleAction('Админ панель')),
