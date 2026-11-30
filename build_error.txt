@@ -1,11 +1,10 @@
 
 Running Gradle task 'assembleRelease'...                        
-lib/screens/admin_screen.dart:787:11: Error: 'imagePath' is already declared in this scope.
-    final imagePath = ValueNotifier<String?>(null);
-          ^^^^^^^^^
-lib/screens/admin_screen.dart:785:11: Context: Previous declaration of 'imagePath'.
-    final imagePath = ValueNotifier<String?>(null);
-          ^^^^^^^^^
+lib/screens/daily_reward_screen.dart:177:45: Error: The getter 'run' isn't defined for the class '_DailyRewardScreenState'.
+ - '_DailyRewardScreenState' is from 'package:aventoria/screens/daily_reward_screen.dart' ('lib/screens/daily_reward_screen.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'run'.
+    final rewardText = rune > 0 ? '$gold💰 $run🔮' : '$gold 💰';
+                                            ^^^
 Target kernel_snapshot_program failed: Exception
 
 
@@ -21,6 +20,6 @@ Execution failed for task ':app:compileFlutterBuildRelease'.
 > Run with --scan to get full insights.
 > Get more help at https://help.gradle.org.
 
-BUILD FAILED in 11s
-Running Gradle task 'assembleRelease'...                           11.7s
+BUILD FAILED in 14s
+Running Gradle task 'assembleRelease'...                           15.2s
 Gradle task assembleRelease failed with exit code 1
