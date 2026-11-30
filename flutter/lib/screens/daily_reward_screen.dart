@@ -174,7 +174,7 @@ class _DailyRewardScreenState extends State<DailyRewardScreen>
     final isToday = day == nextDay && !claimedToday;
     final gold = reward['gold'] ?? 0;
     final rune = reward['rune'] ?? 0;
-    final rewardText = rune > 0 ? '$gold💰 $run🔮' : '$gold 💰';
+    final rewardText = rune > 0 ? '$gold💰 $rune🔮' : '$gold 💰';
     return Container(
       decoration: BoxDecoration(
         color: isToday
