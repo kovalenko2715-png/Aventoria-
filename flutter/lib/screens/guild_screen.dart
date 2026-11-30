@@ -22,6 +22,13 @@ class _GuildScreenState extends State<GuildScreen> {
   Map<String, dynamic>? _guild;
   bool _guildLoading = false;
 
+  String _greeting() {
+    final hour = DateTime.now().hour;
+    if (hour < 12) return 'Доброе утро';
+    if (hour < 18) return 'Добрый день';
+    return 'Добрый вечер';
+  }
+
   @override
   void initState() {
     super.initState();
