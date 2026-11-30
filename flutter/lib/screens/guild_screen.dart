@@ -276,216 +276,160 @@ class _GuildScreenState extends State<GuildScreen> {
     return list;
   }
 
-  Widget _guildView() {
-    final player = PlayerRepository.instance;
+  Widget _guildInfoHeader() {
     final g = _guild;
     final members = _members();
     final points = (g?['guild_points'] as num?)?.toInt() ?? 0;
     final count = (g?['member_count'] as num?)?.toInt() ?? members.length;
-    final isLeader = g?['leader_uid'] == FirebaseAuth.instance.currentUser?.uid;
-    final navButtons = [
-      ('📋 ДОСКА ЗАДАНИЙ',
-          () => pushModuleWindow(context, const QuestsScreen(board: true))),
-      ('⚔️ АРЕНА', () => pushModuleWindow(context, const ArenaScreen())),
-      ('🏆 ЗАЛ СЛАВЫ', () => pushModuleWindow(context, const HallScreen())),
-      ('📦 ХРАНИЛИЩЕ', () => pushModuleWindow(context, const StorageScreen())),
-    ];
-    return ModuleWindow(
-      title: '🏰 ${g?['name'] ?? 'ГИЛЬДИЯ'} 🏰',
-      actions: [
-        IconButton(
-          onPressed: _loadGuild,
-          tooltip: 'Обновить',
-          icon: const Icon(Icons.refresh, color: kGoldColor),
-        ),
-      ],
-      child: _guildLoading
-          ? const Center(child: CircularProgressIndicator())
-          : Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if ((g?['description'] as String? ?? '').isNotEmpty)
-                        Text(g!['description'],
-                            style: const TextStyle(
-                                color: Color(0xFFB3B3B3), fontSize: 12)),
-                      const SizedBox(height: 4),
-                      Text(
-                        '👑 ${g?['leader_name'] ?? '?'} • 👥 $count/${GuildService.maxMembers} • 🎖 $points очк.',
-                        style: const TextStyle(
-                            color: kGoldColor, fontSize: 13),
-                      ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 10,
-                    runSpacing: 8,
-                    children: [
-                      for (final (label, open) in navButtons)
-                        OutlinedButton(
-                          onPressed: open,
-                          style: OutlinedButton.styleFrom(
-                            side: const BorderSide(
-                                color: Color(0x80FFD700), width: 1),
-                            backgroundColor: const Color(0xFF221D18),
-                            minimumSize: const Size(150, 42),
-                          ),
-                          child: Text(label,
-                              style: const TextStyle(
-                                  color: kGoldColor, fontSize: 12)),
-                        ),
-                    ],
-                  ),
-                ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 4),
-                  child: Text('— СОСТАВ —',
-                      style: TextStyle(color: Color(0xFF888888), fontSize: 12)),
-                ),
-                Expanded(
-                  child: Container(
-                    margin: const EdgeInsets.fromLTRB(8, 0, 8, 4),
-                    decoration: BoxDecoration(
-                      color: const Color(0xE61F1A14),
-                      border: Border.all(color: const Color(0x33FFD700)),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: ListView.builder(
-                      padding: const EdgeInsets.all(8),
-                      itemCount: members.length,
-                      itemBuilder: (ctx, i) {
-                        final m = members[i];
-                        final leader = m.value['role'] == 'leader';
-                        final isMe = m.key ==
-                            FirebaseAuth.instance.currentUser?.uid;
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 3),
-                          child: Row(
-                            children: [
-                              Text(leader ? '👑' : '⚔️',
-                                  style: const TextStyle(fontSize: 16)),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  '${m.value['n'] ?? '?'}${isMe ? ' (ты)' : ''}',
-                                  style: TextStyle(
-                                      color: leader
-                                          ? kGoldColor
-                                          : const Color(0xFFE5E5E5),
-                                      fontSize: 14),
-                                ),
-                              ),
-                              Text('Ур. ${(m.value['lvl'] as num?)?.toInt() ?? 1}',
-                                  style: const TextStyle(
-                                      color: Color(0xFF999999), fontSize: 12)),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ),
-                if (isLeader)
-                  const Padding(
-                    padding: EdgeInsets.only(bottom: 2),
-                    child: Text('Ты лидер гильдии 👑 (управление скоро)',
-                        style: TextStyle(
-                            color: Color(0xFF888888), fontSize: 11)),
-                  ),
-                Padding(
-                  padding: const EdgeInsets.all(6),
-                  child: TextButton(
-                    onPressed: _busy ? null : _leave,
-                    child: const Text('Покинуть гильдию',
-                        style: TextStyle(
-                            color: Color(0xFFFF8080), fontSize: 13)),
-                  ),
-                ),
-              ],
-            ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('🏰 ${g?['name'] ?? 'Гильдия'}',
+              style: const TextStyle(
+                  color: kGoldColor,
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold)),
+          if ((g?['description'] as String? ?? '').isNotEmpty)
+            Text(g!['description'],
+                style: const TextStyle(
+                    color: Color(0xFFB3B3B3), fontSize: 12)),
+          const SizedBox(height: 2),
+          Text(
+            '👑 ${g?['leader_name'] ?? '?'} • 👥 $count/${GuildService.maxMembers} • 🎖 $points очк.',
+            style: const TextStyle(color: Color(0xFFE5E5E5), fontSize: 12),
+          ),
+        ],
+      ),
     );
   }
 
-  // ---------- Экран выбора: вступ / создать ----------
+  /// Панель, когда игрок в гильдии: состав + выход.
+  Widget _guildPanel() {
+    final members = _members();
+    final isLeader = _guild?['leader_uid'] ==
+        FirebaseAuth.instance.currentUser?.uid;
+    return Column(
+      children: [
+        _guildInfoHeader(),
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 2),
+          child: Text('— СОСТАВ —',
+              style: TextStyle(color: Color(0xFF888888), fontSize: 11)),
+        ),
+        Expanded(
+          child: Container(
+            margin: const EdgeInsets.fromLTRB(8, 0, 8, 0),
+            decoration: BoxDecoration(
+              color: const Color(0xE61F1A14),
+              border: Border.all(color: const Color(0x33FFD700)),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: ListView.builder(
+              padding: const EdgeInsets.all(8),
+              itemCount: members.length,
+              itemBuilder: (ctx, i) {
+                final m = members[i];
+                final leader = m.value['role'] == 'leader';
+                final isMe = m.key == FirebaseAuth.instance.currentUser?.uid;
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Row(
+                    children: [
+                      Text(leader ? '👑' : '⚔️',
+                          style: const TextStyle(fontSize: 15)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                            '${m.value['n'] ?? '?'}${isMe ? ' (ты)' : ''}',
+                            style: TextStyle(
+                                color: leader
+                                    ? kGoldColor
+                                    : const Color(0xFFE5E5E5),
+                                fontSize: 13)),
+                      ),
+                      Text('Ур. ${(m.value['lvl'] as num?)?.toInt() ?? 1}',
+                          style: const TextStyle(
+                              color: Color(0xFF999999), fontSize: 11)),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            if (isLeader)
+              const Padding(
+                padding: EdgeInsets.only(left: 10),
+                child: Text('Ты лидер 👑 (управление скоро)',
+                    style: TextStyle(
+                        color: Color(0xFF888888), fontSize: 10)),
+              ),
+            const Spacer(),
+            TextButton(
+              onPressed: _busy ? null : _leave,
+              child: const Text('Покинуть гильдию',
+                  style: TextStyle(color: Color(0xFFFF8080), fontSize: 12)),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 
-  Widget _chooseView() {
-    final player = PlayerRepository.instance;
-    final points =
-        (player.data?['guild_quest_points'] as num?)?.toInt() ?? 0;
-    return ModuleWindow(
-      title: '🏰 ГИЛЬДИЯ АВАНТЮРИСТОВ 🏰',
+  /// Панель, когда гильдии нет: НОВЫЙ РАЗДЕЛ (вступить / создать)
+  /// поверх прежнего текста «что умеет гильдия».
+  Widget _noGuildPanel() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
       child: Column(
         children: [
-          const Padding(
-            padding: EdgeInsets.only(top: 18),
-            child: Text('🏰', style: TextStyle(fontSize: 56)),
+          Row(
+            children: [
+              Expanded(
+                child: _bigButton(
+                  '🚪 ВСТУПИТЬ',
+                  const Color(0xFF2A3A1E),
+                  const Color(0x8080FF80),
+                  _showJoin,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _bigButton(
+                  '🛠 СОЗДАТЬ',
+                  const Color(0xFF3A2E14),
+                  const Color(0x80FFD700),
+                  _showCreate,
+                ),
+              ),
+            ],
           ),
-          const Padding(
-            padding: EdgeInsets.all(10),
-            child: Text(
-              'Мастер Альдрик:\n«Сила авантюриста — в его братьях по оружию.\nВступи в существующую гильдию\nили основай собственную!»',
+          const SizedBox(height: 10),
+          Container(
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: const Color(0xE61F1A14),
+              border: Border.all(color: const Color(0x33FFD700)),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            padding: const EdgeInsets.all(12),
+            child: const Text(
+              'Здесь ты можешь:\n\n'
+              '📋 Брать задания на Доске\n'
+              '⚔️ Сражаться на Арене\n'
+              '🏆 Попасть в Зал Славы\n'
+              '📦 Пользоваться Хранилищем\n\n'
+              'А ещё:\n'
+              '🚪 Вступить в гильдию других игроков\n'
+              '🛠 Основать свою и позвать друзей',
               textAlign: TextAlign.center,
-              style: TextStyle(color: Color(0xFFE5E5E5), fontSize: 14),
+              style: TextStyle(color: Color(0xFFB3B3B3), fontSize: 13),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: _bigButton(
-                    '🚪 ВСТУПИТЬ',
-                    const Color(0xFF2A3A1E),
-                    const Color(0x8080FF80),
-                    _showJoin,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _bigButton(
-                    '🛠 СОЗДАТЬ',
-                    const Color(0xFF3A2E14),
-                    const Color(0x80FFD700),
-                    _showCreate,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: Container(
-              margin: const EdgeInsets.all(8),
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: const Color(0xE61F1A14),
-                border: Border.all(color: const Color(0x33FFD700)),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Center(
-                child: Text(
-                  '🏰 Что даёт гильдия:\n\n'
-                  '📋 Гильдейские задания на Доске\n'
-                  '⚔️ Арена и дуэли с другими игроками\n'
-                  '🏆 Зал Славы — реальный рейтинг игроков\n'
-                  '📦 Общее Хранилище\n'
-                  '🎖 Очки заданий приносят славу гильдии',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: Color(0xFFB3B3B3), fontSize: 14),
-                ),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(8),
-            child: Text('🎖 Твои очки заданий: $points',
-                style: const TextStyle(color: kGoldColor, fontSize: 13)),
           ),
         ],
       ),
@@ -500,7 +444,7 @@ class _GuildScreenState extends State<GuildScreen> {
         onTap: _busy ? null : onTap,
         borderRadius: BorderRadius.circular(10),
         child: Container(
-          height: 64,
+          height: 54,
           decoration: BoxDecoration(
             border: Border.all(color: border, width: 2),
             borderRadius: BorderRadius.circular(10),
@@ -509,7 +453,7 @@ class _GuildScreenState extends State<GuildScreen> {
           child: Text(label,
               style: const TextStyle(
                   color: kGoldColor,
-                  fontSize: 16,
+                  fontSize: 15,
                   fontWeight: FontWeight.bold)),
         ),
       ),
@@ -518,7 +462,87 @@ class _GuildScreenState extends State<GuildScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (_hasGuild) return _guildView();
-    return _chooseView();
+    final player = PlayerRepository.instance;
+    final points =
+        (player.data?['guild_quest_points'] as num?)?.toInt() ?? 0;
+    final navButtons = [
+      ('📋 ДОСКА ЗАДАНИЙ',
+          () => pushModuleWindow(context, const QuestsScreen(board: true))),
+      ('⚔️ АРЕНА', () => pushModuleWindow(context, const ArenaScreen())),
+      ('🏆 ЗАЛ СЛАВЫ', () => pushModuleWindow(context, const HallScreen())),
+      ('📦 ХРАНИЛИЩЕ', () => pushModuleWindow(context, const StorageScreen())),
+    ];
+    return ModuleWindow(
+      title: '🏰 ГИЛЬДИЯ АВАНТЮРИСТОВ 🏰',
+      actions: _hasGuild
+          ? [
+              IconButton(
+                onPressed: _loadGuild,
+                tooltip: 'Обновить',
+                icon: const Icon(Icons.refresh, color: kGoldColor),
+              ),
+            ]
+          : null,
+      child: Column(
+        children: [
+          Row(
+            children: [
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 8),
+                child: Text('👑', style: TextStyle(fontSize: 44)),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Мастер Альдрик',
+                        style: TextStyle(color: kGoldColor, fontSize: 18)),
+                    Text(
+                        '${_greeting()}, ${player.name}! Чем могу помочь?',
+                        style: const TextStyle(
+                            color: Color(0xFFE5E5E5), fontSize: 14)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.all(8),
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 15,
+              runSpacing: 10,
+              children: [
+                for (final (label, open) in navButtons)
+                  OutlinedButton(
+                    onPressed: open,
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(
+                          color: Color(0x80FFD700), width: 1),
+                      backgroundColor: const Color(0xFF221D18),
+                      minimumSize: const Size(160, 45),
+                    ),
+                    child: Text(label,
+                        style: const TextStyle(
+                            color: kGoldColor, fontSize: 13)),
+                  ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: !_hasGuild
+                ? _noGuildPanel()
+                : _guildLoading
+                    ? const Center(child: CircularProgressIndicator())
+                    : _guildPanel(),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(8),
+            child: Text('🎖 Очки заданий: $points',
+                style: const TextStyle(color: kGoldColor, fontSize: 14)),
+          ),
+        ],
+      ),
+    );
   }
 }
