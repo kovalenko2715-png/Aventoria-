@@ -29,6 +29,7 @@ class _ChatScreenState extends State<ChatScreen>
   String _pmDialogName = '';
   String? _pmActiveUid; // сейчас открытый диалог
   String _pmActiveName = '';
+  int _lastChatCount = -1; // для автоскролла к новым сообщениям
 
   static const _tabNames = {
     'general': 'Общий',
@@ -568,6 +569,19 @@ class _ChatScreenState extends State<ChatScreen>
                                       .reversed
                                       .toList();
                                 }
+                                // Хронология сверху вниз: старые сверху,
+                                // новые снизу. При новом сообщении — авто-
+                                // прокрутка к последнему, иначе кажется,
+                                // что чат «пишет снизу вверх».
+                                WidgetsBinding.instance
+                                    .addPostFrameCallback((_) {
+                                  if (!_scroll.hasClients) return;
+                                  if (list.length != _lastChatCount) {
+                                    _lastChatCount = list.length;
+                                    _scroll.jumpTo(
+                                        _scroll.position.maxScrollExtent);
+                                  }
+                                });
                                 return ListView.builder(
                                   controller: _scroll,
                                   padding: const EdgeInsets.fromLTRB(

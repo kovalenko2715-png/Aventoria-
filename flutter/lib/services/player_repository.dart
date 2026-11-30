@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
 import 'event_service.dart';
+import 'items_catalog.dart';
 
 class PlayerRepository extends ChangeNotifier {
   PlayerRepository._();
@@ -239,8 +240,67 @@ class PlayerRepository extends ChangeNotifier {
     return true;
   }
 
+  /// Стакаться могут только расходники/лут/материалы. Экипировка — всегда
+  /// отдельным экземпляром (у неё своя прочность и слот).
+  static bool _stackableType(String? type) => type != 'equipment';
+
+  static String? _stackProbe(Map<String, dynamic> entry) {
+    final probe = Map<String, dynamic>.from(entry)..remove('quantity');
+    try {
+      return jsonEncode(probe);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Добавляет предмет в инвентарь со стакованием: одинаковые не-экипировочные
+  /// экземпляры (тот же id и те же поля, кроме quantity) сливаются в один слот.
+  static List<dynamic> mergeIntoInventory(
+      List<dynamic> inv, Map<String, dynamic> instance) {
+    String type = instance['type']?.toString() ?? '';
+    if (type.isEmpty) {
+      type = ItemsCatalog.instance
+              .itemById(instance['id']?.toString() ?? '')['type']
+              ?.toString() ??
+          'material';
+    }
+    final addQty = (instance['quantity'] as num?)?.toInt() ?? 1;
+    if (!_stackableType(type)) {
+      inv.add(instance);
+      return inv;
+    }
+    final key = _stackProbe(instance);
+    if (key == null) {
+      inv.add(instance);
+      return inv;
+    }
+    for (var i = 0; i < inv.length; i++) {
+      final e = inv[i] as Map<String, dynamic>? ?? const {};
+      if ((e['id']?.toString() ?? '') !=
+          (instance['id']?.toString() ?? '')) {
+        continue;
+      }
+      final eType = e['type']?.toString() ??
+          ItemsCatalog.instance
+              .itemById(e['id']?.toString() ?? '')['type']
+              ?.toString() ??
+          'material';
+      if (!_stackableType(eType)) continue;
+      if (_stackProbe(e) == key) {
+        inv[i] = {
+          ...e,
+          'quantity': ((e['quantity'] as num?)?.toInt() ?? 1) + addQty,
+        };
+        return inv;
+      }
+    }
+    inv.add({...instance, 'quantity': addQty});
+    return inv;
+  }
+
   Future<void> addInventoryItem(Map<String, dynamic> instance) async {
-    final inv = List<dynamic>.from(inventory)..add(instance);
+    final inv = mergeIntoInventory(
+        List<dynamic>.from(inventory), instance);
     _data = {...?_data, 'inventory': inv};
     notifyListeners();
     await updateField('inventory', inv);
@@ -292,7 +352,7 @@ class PlayerRepository extends ChangeNotifier {
       if (haveGold < gold || haveRune < rune) return false;
       final inv = List<dynamic>.from(
           (cur['inventory'] as List<dynamic>?) ?? const []);
-      inv.add(instance);
+      mergeIntoInventory(inv, instance);
       tx.update(ref, {
         'gold': FieldValue.increment(-gold),
         'rune': FieldValue.increment(-rune),
@@ -301,7 +361,8 @@ class PlayerRepository extends ChangeNotifier {
       return true;
     });
     if (!ok || _data == null) return ok;
-    final inv = List<dynamic>.from(inventory)..add(instance);
+    final inv = mergeIntoInventory(
+        List<dynamic>.from(inventory), instance);
     applyData({
       ..._data!,
       'gold': ((_data!['gold'] as num?)?.toInt() ?? 0) - gold,
@@ -312,16 +373,13 @@ class PlayerRepository extends ChangeNotifier {
   }
 
   /// Продажа одной транзакцией: убираем КОНКРЕТНЫЙ экземпляр (сравнение по
-  /// содержимому, не по индексу — инвентарь мог синхронизироваться) + золото.
+  /// содержимому без quantity — инвентарь мог синхронизироваться) + золото.
+  /// Стак (quantity > 1) уменьшается на 1, а не продаётся целиком.
   Future<bool> sellItem(Map<String, dynamic> instance, int price) async {
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid == null) return false;
-    String key;
-    try {
-      key = jsonEncode(instance);
-    } catch (_) {
-      return false;
-    }
+    final key = _stackProbe(instance);
+    if (key == null) return false;
     final ref = FirebaseFirestore.instance.collection('users').doc(uid);
     final ok = await FirebaseFirestore.instance
         .runTransaction<bool>((tx) async {
@@ -331,12 +389,18 @@ class PlayerRepository extends ChangeNotifier {
           (cur['inventory'] as List<dynamic>?) ?? const []);
       var idx = -1;
       for (var i = 0; i < inv.length; i++) {
-        try {
-          if (jsonEncode(inv[i]) == key) { idx = i; break; }
-        } catch (_) {}
+        final e = inv[i] as Map<String, dynamic>? ?? const {};
+        if (_stackProbe(e) == key) { idx = i; break; }
       }
       if (idx < 0) return false;
-      inv.removeAt(idx);
+      final entry =
+          (inv[idx] as Map<String, dynamic>? ?? const {}).cast<String, dynamic>();
+      final qty = (entry['quantity'] as num?)?.toInt() ?? 1;
+      if (qty > 1) {
+        inv[idx] = {...entry, 'quantity': qty - 1};
+      } else {
+        inv.removeAt(idx);
+      }
       tx.update(ref, {
         'inventory': inv,
         'gold': FieldValue.increment(price),
@@ -347,11 +411,19 @@ class PlayerRepository extends ChangeNotifier {
     final inv = List<dynamic>.from(inventory);
     var idx = -1;
     for (var i = 0; i < inv.length; i++) {
-      try {
-        if (jsonEncode(inv[i]) == key) { idx = i; break; }
-      } catch (_) {}
+      final e = inv[i] as Map<String, dynamic>? ?? const {};
+      if (_stackProbe(e) == key) { idx = i; break; }
     }
-    if (idx >= 0) inv.removeAt(idx);
+    if (idx >= 0) {
+      final entry =
+          (inv[idx] as Map<String, dynamic>? ?? const {}).cast<String, dynamic>();
+      final qty = (entry['quantity'] as num?)?.toInt() ?? 1;
+      if (qty > 1) {
+        inv[idx] = {...entry, 'quantity': qty - 1};
+      } else {
+        inv.removeAt(idx);
+      }
+    }
     applyData({
       ..._data!,
       'inventory': inv,

@@ -22,6 +22,18 @@ class _MarketScreenState extends State<MarketScreen>
   late final String _greeting =
       marketGreetings[Random().nextInt(marketGreetings.length)];
 
+  /// Цены правит админ через Firestore-каталог — экран должен перерисовываться
+  /// сразу после изменения, без переоткрытия окна.
+  @override
+  void initState() {
+    super.initState();
+    ItemsCatalog.instance.addListener(_onCatalog);
+  }
+
+  void _onCatalog() {
+    if (mounted) setState(() {});
+  }
+
   Map<String, dynamic> _infoOf(String id) {
     return ItemsCatalog.instance.itemById(id);
   }
@@ -64,6 +76,7 @@ class _MarketScreenState extends State<MarketScreen>
 
   @override
   void dispose() {
+    ItemsCatalog.instance.removeListener(_onCatalog);
     _tabs.dispose();
     super.dispose();
   }
