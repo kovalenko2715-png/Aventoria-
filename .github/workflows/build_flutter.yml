@@ -37,6 +37,10 @@ jobs:
         run: flutter analyze --no-fatal-infos --no-fatal-warnings || true
         working-directory: flutter
 
+      - name: Generate launcher icons
+        run: dart run flutter_launcher_icons || echo "app_icon.png not uploaded yet, skip"
+        working-directory: flutter
+
       - name: Build release APK
         run: flutter build apk --release
         working-directory: flutter
