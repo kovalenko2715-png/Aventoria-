@@ -1,17 +1,51 @@
+import 'dart:io';
 import 'dart:math';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 
 import '../data/game_data.dart';
 import '../main.dart';
 import '../services/battle_engine.dart';
 import '../services/player_repository.dart';
+import '../services/resource_service.dart';
 import '../screens/battle_screen.dart';
 import '../widgets/game_image.dart';
 import '../widgets/module_window.dart';
 
-class MapScreen extends StatelessWidget {
+class MapScreen extends StatefulWidget {
   const MapScreen({super.key});
+
+  @override
+  State<MapScreen> createState() => _MapScreenState();
+}
+
+class _MapScreenState extends State<MapScreen> {
+  Future<ui.Size>? _mapSize;
+
+  /// Реальный размер картинки карты: из скачанных ресурсов или из бандла.
+  /// Нужен, чтобы метки легли на картинку так же, как в Godot (contain):
+  /// без этого x/y растягиваются на всю панель и метки уезжают с локаций.
+  Future<ui.Size> _loadMapSize() async {
+    final path = ResourceService.instance.filePath('images/map.png');
+    ui.Image img;
+    if (path != null) {
+      final data = await File(path).readAsBytes();
+      img = await decodeImageFromList(data);
+    } else {
+      final data =
+          (await rootBundle.load('assets/images/map.png')).buffer.asUint8List();
+      img = await decodeImageFromList(data);
+    }
+    return ui.Size(img.width.toDouble(), img.height.toDouble());
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _mapSize = _loadMapSize();
+  }
 
   /// Цвета меток — 1:1 как в оригинале map.gd.
   static const Map<String, Color> markerColors = {
@@ -250,16 +284,38 @@ class MapScreen extends StatelessWidget {
                   ),
                   // Метки как в оригинале: цветной круг 30px с первой буквой
                   // названия локации, белый текст, золотая обводка.
-                  for (final e in mapLocations.entries)
-                    Positioned(
-                      left: ((e.value as Map<String, dynamic>)['x'] as num)
-                              .toDouble() *
-                          constraints.maxWidth -
-                          17,
-                      top: ((e.value as Map<String, dynamic>)['y'] as num)
-                              .toDouble() *
-                          mapHeight -
-                          17,
+                  FutureBuilder<ui.Size>(
+                    future: _mapSize,
+                    builder: (context, snap) {
+                      final img = snap.data;
+                      // Геометрия 1:1 из create_location_markers в map.gd:
+                      // contain-скейл картинки + центрирование, метка = offset
+                      // + размер_картинки * (x, y) - половина метки.
+                      var sw = constraints.maxWidth;
+                      var sh = mapHeight.toDouble();
+                      var ox = 0.0;
+                      var oy = 0.0;
+                      if (img != null && img.width > 0 && img.height > 0) {
+                        final scale = min(
+                            constraints.maxWidth / img.width,
+                            mapHeight / img.height);
+                        sw = img.width * scale;
+                        sh = img.height * scale;
+                        ox = (constraints.maxWidth - sw) / 2;
+                        oy = (mapHeight - sh) / 2;
+                      }
+                      double markerLeft(double x) => ox + sw * x - 17;
+                      double markerTop(double y) => oy + sh * y - 17;
+                      return Stack(
+                        children: [
+                          for (final e in mapLocations.entries)
+                            Positioned(
+                              left: markerLeft(
+                                  ((e.value as Map<String, dynamic>)['x'] as num)
+                                      .toDouble()),
+                              top: markerTop(
+                                  ((e.value as Map<String, dynamic>)['y'] as num)
+                                      .toDouble()),
                       child: GestureDetector(
                         onTap: () => _openLocation(
                             context, e.key, e.value as Map<String, dynamic>),
@@ -297,7 +353,12 @@ class MapScreen extends StatelessWidget {
                                   color: Colors.white)),
                         ),
                       ),
+                      ),
                     ),
+                    ],
+                  );
+                    },
+                  ),
                 ],
               ),
             );
