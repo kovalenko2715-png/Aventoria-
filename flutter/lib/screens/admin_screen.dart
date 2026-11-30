@@ -10,6 +10,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../main.dart';
 import '../services/chat_service.dart';
+import '../services/player_repository.dart';
 import '../services/github_publish_service.dart';
 import '../services/event_service.dart';
 import '../services/items_catalog.dart';
@@ -147,6 +148,7 @@ class AdminScreen extends StatelessWidget {
     final cShop = ValueNotifier<bool>(false);
     final cPriceGold = TextEditingController(text: '0');
     final cPriceRune = TextEditingController(text: '0');
+    final imagePath = ValueNotifier<String?>(null);
 
     await showDialog(
       context: context,
@@ -171,6 +173,41 @@ class AdminScreen extends StatelessWidget {
                 _field(cName, 'Название'),
                 const SizedBox(height: 6),
                 _field(cIcon, 'Иконка (эмодзи или ссылка на картинку)'),
+                const SizedBox(height: 6),
+                ValueListenableBuilder<String?>(
+                  valueListenable: imagePath,
+                  builder: (context, path, _) => Column(children: [
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                          side:
+                              BorderSide(color: kGoldColor.withOpacity(0.6))),
+                      onPressed: () async {
+                        final picker = ImagePicker();
+                        final x = await picker.pickImage(
+                            source: ImageSource.gallery,
+                            imageQuality: 95);
+                        if (x == null) return;
+                        imagePath.value = x.path;
+                      },
+                      icon: const Icon(Icons.image, size: 18),
+                      label: const Text(
+                          'Картинка с телефона (уйдёт на GitHub)',
+                          style: TextStyle(color: kGoldColor, fontSize: 12)),
+                    ),
+                    if (path != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Row(children: [
+                          Image.file(File(path),
+                              width: 40, height: 40, fit: BoxFit.contain),
+                          const SizedBox(width: 8),
+                          const Text('Картинка выбрана',
+                              style: TextStyle(
+                                  color: Colors.white54, fontSize: 11)),
+                        ]),
+                      ),
+                  ]),
+                ),
                 const SizedBox(height: 6),
                 _field(cLevel, 'Уровень', keyboard: TextInputType.number),
                 const SizedBox(height: 6),
@@ -280,9 +317,27 @@ _statEditor('ТРЕБОВАНИЯ — какой герой может наде�
                       content: Text('Заполните ID предмета (латиницей)')));
                   return;
                 }
+                String iconValue = cIcon.text.trim();
+                final picked = imagePath.value;
+                if (picked != null && File(picked).existsSync()) {
+                  final bytes = await GithubPublishService.instance
+                      .compressImage(File(picked));
+                  if (bytes != null) {
+                    final imgErr = await GithubPublishService.instance
+                        .uploadFile('flutter/assets/images/items/' + id + '.png',
+                            bytes, 'Aventoria: item image ' + id);
+                    if (imgErr == null) {
+                      iconValue = 'images/items/' + id + '.png';
+                    } else if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                          content: Text(
+                              'Картинка не ушла на GitHub: ' + imgErr + ' — предмет сохранится с эмодзи')));
+                    }
+                  }
+                }
                 final fields = <String, dynamic>{
                   'name': cName.text.trim(),
-                  'icon': cIcon.text.trim(),
+                  'icon': iconValue,
                   'type': cType.value,
                   'level': int.tryParse(cLevel.text.trim()) ?? 1,
                   'price': int.tryParse(cPrice.text.trim()) ?? 0,
@@ -614,6 +669,12 @@ _statEditor('ТРЕБОВАНИЯ — какой герой может наде�
                   return;
                 }
                 await doc.reference.update(data);
+                if (doc.id ==
+                    (FirebaseAuth.instance.currentUser?.uid ?? '')) {
+                  // Выдали себе — сразу перечитываем, иначе золото/руны
+                  // на экране останутся старыми до перезахода.
+                  await PlayerRepository.instance.reload();
+                }
                 final who = doc.data()?['name']?.toString() ?? 'игроку';
                 if (ctx.mounted) Navigator.pop(ctx);
                 if (context.mounted) {
@@ -721,6 +782,7 @@ _statEditor('ТРЕБОВАНИЯ — какой герой может наде�
     final cShop = ValueNotifier<bool>(false);
     final cPriceGold = TextEditingController(text: '0');
     final cPriceRune = TextEditingController(text: '0');
+    final imagePath = ValueNotifier<String?>(null);
     final cTwoHanded = ValueNotifier<bool>(false);
     final imagePath = ValueNotifier<String?>(null);
     int imageBytes = 0;

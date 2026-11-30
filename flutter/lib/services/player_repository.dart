@@ -155,6 +155,20 @@ class PlayerRepository extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Перечитать свой документ из Firestore (например, после выдачи
+  /// ресурсов из админки — иначе золото/руны на экране останутся старыми).
+  Future<void> reload() async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .get();
+      if (doc.exists) applyData(doc.data());
+    } catch (_) {}
+  }
+
   Future<void> updateField(String key, Object value) async {
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid == null) return;

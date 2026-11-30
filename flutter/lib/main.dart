@@ -106,6 +106,7 @@ class _AventoriaAppState extends State<AventoriaApp>
   int _bootSeconds = 0;
   User? _user;
   Timer? _poll;
+  Timer? _resPoll;
   Timer? _bootTimer;
   bool _checkingUpdate = false;
 
@@ -125,6 +126,7 @@ class _AventoriaAppState extends State<AventoriaApp>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _poll?.cancel();
+    _resPoll?.cancel();
     _bootTimer?.cancel();
     super.dispose();
   }
@@ -233,11 +235,31 @@ class _AventoriaAppState extends State<AventoriaApp>
         _stage = _BootStage.app;
       });
     }
-    _poll = Timer.periodic(const Duration(seconds: 1), (_) => _syncUser());
+    _resPoll?.cancel();
+    _resPoll = Timer.periodic(
+        const Duration(minutes: 15), (_) => _checkResourcesSilent());
     _syncUser();
     _bootTimer?.cancel();
     await _cleanupStaleUpdateApk();
     _checkUpdates();
+  }
+
+  /// Пока играешь — сама проверяет GitHub на новые файлы игры
+  /// (картинки предметов из админки и т.п.) и тихо докачивает их.
+  Future<void> _checkResourcesSilent() async {
+    try {
+      await ResourceService.instance.checkRemote();
+      if (!ResourceService.instance.hasRemoteUpdate) return;
+      await ResourceService.instance.download((_, __, ___) {});
+      final ctx = _navKey.currentContext;
+      if (ctx != null && mounted) {
+        ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(
+            content: Text(
+                'Файлы игры обновлены: новые картинки и ресурсы загружены 🎨')));
+      }
+    } catch (_) {
+      // тихо: попробуем в следующий раз
+    }
   }
 
   Future<void> _handleResources() async {
