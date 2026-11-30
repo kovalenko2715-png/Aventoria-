@@ -1426,3 +1426,342 @@ _statEditor('ТРЕБОВАНИЯ — какой герой может наде�
                       Text(
                         '${entry.value['emoji']} ${entry.value['name']}\n'
                         '${EventService.instance.isActive(entry.key) ? '🔥 АКТИВЕН сейчас' : 'спит'}'
+                        '${EventService.instance.autoOff(entry.key) ? ' • автоматика ВЫКЛ' : ''}',
+                        style: const TextStyle(
+                            color: Colors.white, fontSize: 12, height: 1.3),
+                      ),
+                      Builder(builder: (context) {
+                        final left = EventService.instance.untilEnd(entry.key);
+                        return left != null
+                            ? Text('осталось ${left.inMinutes} мин',
+                                style: const TextStyle(
+                                    color: Colors.white38, fontSize: 11))
+                            : const SizedBox.shrink();
+                      }),
+                      const SizedBox(height: 4),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: [
+                          ElevatedButton(
+                            style: OutlinedButton.styleFrom(
+                                backgroundColor: const Color(0xFF2A2005)),
+                            onPressed: () => _eventAction(context, entry.key, {
+                              'forced.${entry.key}':
+                                  DateTime.now().millisecondsSinceEpoch +
+                                      3600000,
+                            }),
+                            child: const Text('Открыть 1 ч',
+                                style: TextStyle(
+                                    color: Colors.orangeAccent, fontSize: 11)),
+                          ),
+                          ElevatedButton(
+                            style: OutlinedButton.styleFrom(
+                                backgroundColor: const Color(0xFF202020)),
+                            onPressed: () => _eventAction(context, entry.key, {
+                              'forced.${entry.key}': 0,
+                            }),
+                            child: const Text('Снять форс',
+                                style: TextStyle(
+                                    color: Colors.white54, fontSize: 11)),
+                          ),
+                          ElevatedButton(
+                            style: OutlinedButton.styleFrom(
+                                backgroundColor: const Color(0xFF202020)),
+                            onPressed: () async {
+                              final nowOff =
+                                  EventService.instance.autoOff(entry.key);
+                              await FirebaseFirestore.instance
+                                  .collection('settings')
+                                  .doc('events')
+                                  .set({
+                                'off.${entry.key}': !nowOff,
+                              }, SetOptions(merge: true));
+                            },
+                            child: Text(
+                                EventService.instance.autoOff(entry.key)
+                                    ? 'Вкл авто'
+                                    : 'Откл авто',
+                                style: const TextStyle(
+                                    color: Colors.white70, fontSize: 11)),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              const Text(
+                  '«Открыть 1 ч» запускает событие вручную на час (объявление в чат). '
+                  '«Откл авто» отключает авто-расписание события (форс продолжает работать). '
+                  'Авто-расписание: выходные x2 опыт, час золота 21:00–22:00, '
+                  'Пасха, Хэллоуин 31.10–02.11, Новый год 30.12–02.01.',
+                  style: TextStyle(color: Colors.white38, fontSize: 11)),
+              Text('Локальное время устройства: ${fmt(DateTime.now())}',
+                  style: const TextStyle(color: Colors.white24, fontSize: 10)),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Закрыть окно',
+                  style: TextStyle(color: Colors.white54))),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showPickItemDialog(BuildContext context) async {
+    final cId = TextEditingController();
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF151515),
+        title: const Text('Изменить предмет',
+            style: TextStyle(color: kGoldColor)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _field(cId, 'ID предмета (напр. iron_sword)'),
+            const Text(
+                'Также можно вводить ID предметов, созданных админами.',
+                style: TextStyle(color: Colors.white38, fontSize: 11)),
+          ],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Отмена',
+                  style: TextStyle(color: Colors.white54))),
+          TextButton(
+              onPressed: () async {
+                final id = cId.text.trim();
+                final info = ItemsCatalog.instance.itemById(id);
+                if (info.isEmpty) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(
+                      content: Text('Предмет $id не найден')));
+                  return;
+                }
+                if (!ctx.mounted) return;
+                Navigator.pop(ctx);
+                _showItemForm(context, existing: info, existingId: id);
+              },
+              child: const Text('Править',
+                  style: TextStyle(color: kGoldColor))),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showAddLookDialog(BuildContext context) async {
+    final cName = TextEditingController();
+    final cUrl = TextEditingController();
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF151515),
+        title: const Text('Добавить облик',
+            style: TextStyle(color: kGoldColor)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _field(cName, 'Название облика (напр. knight_red)'),
+            const SizedBox(height: 6),
+            _field(cUrl, 'Прямая ссылка на картинку (https://...)'),
+          ],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Отмена',
+                  style: TextStyle(color: Colors.white54))),
+          TextButton(
+              onPressed: () async {
+                final name = cName.text.trim();
+                final url = cUrl.text.trim();
+                if (name.isEmpty || !url.startsWith('http')) return;
+                await FirebaseFirestore.instance
+                    .collection('catalog')
+                    .doc('look_$name')
+                    .set({'url': url});
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+              child: const Text('Добавить',
+                  style: TextStyle(color: kGoldColor))),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showLooksListDialog(BuildContext context) async {
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF151515),
+        title: const Text('Облики',
+            style: TextStyle(color: kGoldColor)),
+        content: SizedBox(
+          width: 420,
+          height: 340,
+          child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: FirebaseFirestore.instance
+                .collection('catalog')
+                .snapshots(),
+            builder: (context, snap0) {
+              final docs = (snap0.data?.docs ?? [])
+                  .where((d) => d.id.startsWith('look_'))
+                  .toList();
+              if (docs.isEmpty) {
+                return const Center(
+                    child: Text('Пока нет обликов',
+                        style: TextStyle(color: Colors.white54)));
+              }
+              return ListView.builder(
+                itemCount: docs.length,
+                itemBuilder: (context, i) {
+                  final name = docs[i].id.substring(5);
+                  final url = docs[i].data()['url']?.toString() ?? '';
+                  return ListTile(
+                    dense: true,
+                    leading: GameImage(url,
+                        width: 32, height: 44, fit: BoxFit.cover),
+                    title: Text(name,
+                        style: const TextStyle(
+                            color: Colors.white, fontSize: 12)),
+                    trailing: IconButton(
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.delete_outline,
+                          color: Color(0xFFFF4545), size: 20),
+                      onPressed: () async {
+                        await FirebaseFirestore.instance
+                            .collection('catalog')
+                            .doc(docs[i].id)
+                            .delete();
+                      },
+                    ),
+                  );
+                },
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Закрыть',
+                  style: TextStyle(color: kGoldColor))),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showAdminAssignDialog(BuildContext context) async {
+    final cEmail = TextEditingController();
+    final cName = TextEditingController();
+    final cRank = TextEditingController(text: '1');
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF151515),
+        title: const Text('Назначить админа',
+            style: TextStyle(color: kGoldColor)),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _field(cEmail, 'Почта игрока'),
+              const SizedBox(height: 6),
+              _field(cName, '...или ник игрока'),
+              const SizedBox(height: 6),
+              _field(cRank, 'Ранг 1–5 (5 = гл. админ)',
+                  keyboard: TextInputType.number),
+              const Text(
+                  '1 — модератор, 2 — ст. мод, 3 — гл. мод, 4 — зам, 5 — гл. админ',
+                  style: TextStyle(color: Colors.white38, fontSize: 11)),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Отмена',
+                  style: TextStyle(color: Colors.white54))),
+          TextButton(
+              onPressed: () async {
+                try {
+                  final doc = await userByQuery(cEmail.text, cName.text);
+                  final rank = int.tryParse(cRank.text.trim()) ?? 1;
+                  if (rank < 1 || rank > 5) throw Exception('Ранг 1–5');
+                  await FirebaseFirestore.instance
+                      .collection('admins')
+                      .doc(doc.id)
+                      .set({
+                    'rank': rank,
+                    'name': doc.data()?['name'] ?? '',
+                    'email': doc.data()?['email'] ?? '',
+                  });
+                  if (ctx.mounted) Navigator.pop(ctx);
+                } catch (e) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                      SnackBar(content: Text('$e')));
+                }
+              },
+              child: const Text('Сохранить',
+                  style: TextStyle(color: kGoldColor))),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showNickRequestDialog(BuildContext context) async {
+    final cName = TextEditingController();
+    final cMsg = TextEditingController();
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF151515),
+        title: const Text('Запрос смены ника',
+            style: TextStyle(color: kGoldColor)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _field(cName, 'Ник игрока (персонаж)'),
+            const SizedBox(height: 6),
+            _field(cMsg, 'Сообщение игроку (необязательно)'),
+            const Text(
+                'Игрок получит окно с просьбой сменить ник — у него остаётся право согласиться и придумать новый.',
+                style: TextStyle(color: Colors.white38, fontSize: 11)),
+          ],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Отмена',
+                  style: TextStyle(color: Colors.white54))),
+          TextButton(
+              onPressed: () async {
+                try {
+                  final doc = await userByQuery('', cName.text);
+                  await FirebaseFirestore.instance
+                      .collection('nick_requests')
+                      .doc(doc.id)
+                      .set({
+                    'message':
+                        cMsg.text.trim().isEmpty
+                            ? ''
+                            : cMsg.text.trim(),
+                    'created_at': FieldValue.serverTimestamp(),
+                  });
+                  if (ctx.mounted) Navigator.pop(ctx);
+                } catch (e) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                      SnackBar(content: Text('$e')));
+                }
+              },
+              child: const Text('Отправить',
+                  style: TextStyle(color: kGoldColor))),
+        ],
+      ),
+    );
+  }
+}
