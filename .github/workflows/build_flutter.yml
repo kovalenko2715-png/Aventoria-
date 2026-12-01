@@ -1,5 +1,6 @@
 
 
+
 name: Build APK
 
 on:
@@ -108,3 +109,37 @@ jobs:
               fi
             fi
           fi
+
+  deploy-functions:
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Проверка секрета FIREBASE_SERVICE_ACCOUNT
+        id: check
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$SA" ]; then
+            echo "skip=true" >> $GITHUB_OUTPUT
+            echo "Секрет FIREBASE_SERVICE_ACCOUNT не задан — деплой функций пропущен (игра работает по-старому)."
+          else
+            echo "skip=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Аутентификация в Firebase
+        if: steps.check.outputs.skip == 'false'
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+
+      - name: Деплой Cloud Functions
+        if: steps.check.outputs.skip == 'false'
+        run: |
+          npm i -g firebase-tools
+          PROJECT_ID=$(grep -o '"project_id": "[^"]*' flutter/android/app/google-services.json | head -1 | cut -d'"' -f4)
+          echo "Деплоим в проект: $PROJECT_ID"
+          firebase deploy --only functions --project "$PROJECT_ID" --non-interactive --force
