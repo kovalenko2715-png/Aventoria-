@@ -1,0 +1,74 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isGameOwner() {
+      return signedIn() && request.auth.token.email == 'kovalenko2715@gmail.com';
+    }
+
+    // Профили игроков: пишет только владелец документа.
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && request.auth.uid == uid;
+      allow delete: if false;
+    }
+
+    // Админы: меняет только владелец игры (email) или консоль Firebase.
+    match /admins/{uid} {
+      allow read: if signedIn();
+      allow write: if isGameOwner();
+    }
+
+    // Онлайн-статусы: игрок пишет только свой документ.
+    match /presence/{uid} {
+      allow read: if signedIn();
+      allow create, update, delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    // Гильдии: создать может только будущий лидер; состав меняют транзакции.
+    match /guilds/{gid} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.leader_uid == request.auth.uid;
+      allow update, delete: if signedIn();
+    }
+
+    // Аукцион: лот создаёт только продавец, менять лоты нельзя,
+    // удаляет транзакция покупки/снятия.
+    match /auction/{lotId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.seller_uid == request.auth.uid;
+      allow update: if false;
+      allow delete: if signedIn();
+    }
+
+    // Чат: писать может любой авторизованный, редактировать нельзя,
+    // удалять можно только сообщения старше 6 дней (авто-чистка).
+    match /chat/{msgId} {
+      allow read: if signedIn();
+      allow create: if signedIn();
+      allow update: if false;
+      allow delete: if signedIn()
+        && resource.data.created_at is timestamp
+        && request.time - resource.data.created_at > duration.value(6, 'd');
+    }
+
+    // Заявки на смену ника: игрок управляет только своей.
+    match /nick_requests/{uid} {
+      allow read: if signedIn();
+      allow write: if signedIn() && request.auth.uid == uid;
+    }
+
+    // Настройки (ивенты и т.п.): читают все, меняет только владелец игры.
+    match /settings/{docId} {
+      allow read: if signedIn();
+      allow write: if isGameOwner();
+    }
+
+    // Остальные коллекции (арена, каталоги и т.п.): как раньше —
+    // только для авторизованных. Ужесточаются по мере переноса на Functions.
+    match /{document=**} {
+      allow read, write: if signedIn();
+    }
+  }
+}

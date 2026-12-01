@@ -1,3 +1,4 @@
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -14,6 +15,18 @@ class UpdateService {
   String? _latestTag;
   String? _apkUrl;
   int _apkSize = 0;
+  String? _appVersion;
+  String? _minVersion;
+
+  /// Обновление обязательно, если версия релиза ниже version_min.txt.
+  bool get updateRequired {
+    final mv = _minVersion;
+    final av = _appVersion;
+    if (mv == null || av == null) return false;
+    return _versionValue(mv) > _versionValue(av);
+  }
+
+  String get minVersion => _minVersion ?? '';
 
   bool get hasUpdate => _apkUrl != null;
 
@@ -45,6 +58,7 @@ class UpdateService {
       _versionValue(remote) > _versionValue(local);
 
   Future<void> checkForUpdate(String appVersion) async {
+    _appVersion = appVersion;
     try {
       final client = HttpClient();
       final req = await client.getUrl(
@@ -60,6 +74,20 @@ class UpdateService {
       final tag = jsonDecode(body)['tag_name'] as String?;
       if (tag == null || !isNewer(tag, appVersion)) return;
       final assets = jsonDecode(body)['assets'] as List<dynamic>;
+      // Минимально допустимая версия (обязательное обновление).
+      for (final a in assets) {
+        if ((a['name'] as String? ?? '') == 'version_min.txt') {
+          try {
+            final r2 = await client.openUrl('GET',
+                Uri.parse(a['browser_download_url'] as String));
+            if (r2.statusCode == 200) {
+              final txt = await r2.transform(utf8.decoder).join();
+              _minVersion = normalized(txt.trim());
+            }
+            r2.detachSocket().ignore();
+          } catch (_) {}
+        }
+      }
       for (final a in assets) {
         final name = a['name'] as String? ?? '';
         if (name.endsWith('.apk') && name.contains('release')) {

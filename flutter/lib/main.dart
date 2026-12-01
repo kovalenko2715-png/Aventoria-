@@ -1,3 +1,4 @@
+
 import 'dart:async';
 import 'dart:io';
 
@@ -107,6 +108,7 @@ class _AventoriaAppState extends State<AventoriaApp>
   User? _user;
   Timer? _poll;
   Timer? _resPoll;
+  Timer? _updPoll;
   Timer? _bootTimer;
   bool _checkingUpdate = false;
 
@@ -127,6 +129,7 @@ class _AventoriaAppState extends State<AventoriaApp>
     WidgetsBinding.instance.removeObserver(this);
     _poll?.cancel();
     _resPoll?.cancel();
+    _updPoll?.cancel();
     _bootTimer?.cancel();
     super.dispose();
   }
@@ -238,6 +241,8 @@ class _AventoriaAppState extends State<AventoriaApp>
     _resPoll?.cancel();
     _resPoll = Timer.periodic(
         const Duration(minutes: 15), (_) => _checkResourcesSilent());
+    _updPoll = Timer.periodic(
+        const Duration(minutes: 15), (_) => _checkUpdates());
     _syncUser();
     _bootTimer?.cancel();
     await _cleanupStaleUpdateApk();
@@ -489,14 +494,45 @@ class _AventoriaAppState extends State<AventoriaApp>
       if (ctx == null || !mounted) return;
       final info = await PackageInfo.fromPlatform();
       await UpdateService.instance.checkForUpdate(info.version);
-      if (!mounted || !UpdateService.instance.hasUpdate) return;
-      final tag = UpdateService.instance.latestTag;
-      final sizeMb = _modSize(UpdateService.instance.apkSize);
+      final upd = UpdateService.instance;
+      if (!mounted || !upd.hasUpdate) return;
+      final tag = upd.latestTag;
+      final sizeMb = _modSize(upd.apkSize);
+      final required = upd.updateRequired;
       if (!mounted) return;
       var liveCtx = _navKey.currentContext;
       if (liveCtx == null) return;
+      // В игре и обновление необязательное — ненавязчивый баннер.
+      if (!required && _stage == _BootStage.app) {
+        ScaffoldMessenger.of(liveCtx).hideCurrentMaterialBanner();
+        ScaffoldMessenger.of(liveCtx).showMaterialBanner(MaterialBanner(
+          backgroundColor: const Color(0xFF2A2210),
+          leading: const Icon(Icons.system_update, color: kGoldColor),
+          content: Text(
+              '🎉 Доступна обнова $tag ($sizeMb МБ) — обновись, чтобы продолжить',
+              style: const TextStyle(color: Colors.white, fontSize: 13)),
+          actions: [
+            TextButton(
+              onPressed: () {
+                ScaffoldMessenger.of(liveCtx).hideCurrentMaterialBanner();
+                _downloadUpdate();
+              },
+              child: const Text('Обновить',
+                  style: TextStyle(
+                      color: kGoldColor, fontWeight: FontWeight.bold)),
+            ),
+            TextButton(
+              onPressed: () =>
+                  ScaffoldMessenger.of(liveCtx).hideCurrentMaterialBanner(),
+              child: const Text('Скрыть',
+                  style: TextStyle(color: Colors.white54))),
+          ],
+        ));
+        return;
+      }
       final install = await showDialog<bool>(
         context: liveCtx,
+        barrierDismissible: !required,
         builder: (ctx) => AlertDialog(
           backgroundColor: const Color(0xFF151515),
           shape: RoundedRectangleBorder(
@@ -512,13 +548,20 @@ class _AventoriaAppState extends State<AventoriaApp>
             ],
           ),
           content: Text(
-            'Доступна новая версия игры.\nВес: $sizeMb МБ.\n\nСкачаем с GitHub и установим поверх — ресурсы сохранятся.\n\nЕсли Android напишет «опасно» — жми «Всё равно установить», это норма для игр вне Google Play.',
+            required
+                ? 'ВЫШЛА НОВАЯ ВЕРСИЯ $tag — ОБЯЗАТЕЛЬНОЕ ОБНОВЛЕНИЕ.\nВес: $sizeMb МБ.\n\nИграть на старой версии нельзя: сервер изменился. Скачаем с GitHub и установим поверх — ресурсы сохранятся.\n\nЕсли Android напишет «опасно» — жми «Всё равно установить», это норма для игр вне Google Play.'
+                : 'Доступна новая версия игры.\nВес: $sizeMb МБ.\n\nСкачаем с GitHub и установим поверх — ресурсы сохранятся.\n\nЕсли Android напишет «опасно» — жми «Всё равно установить», это норма для игр вне Google Play.',
             style: const TextStyle(color: Colors.white70, fontSize: 13),
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Позже',
+              onPressed: required
+                  ? () {
+                      Navigator.pop(ctx, false);
+                      SystemNavigator.pop();
+                    }
+                  : () => Navigator.pop(ctx, false),
+              child: Text(required ? 'Выйти' : 'Позже',
                   style: TextStyle(color: Colors.white54)),
             ),
             TextButton(

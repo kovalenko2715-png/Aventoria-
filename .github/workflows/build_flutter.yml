@@ -1,4 +1,5 @@
 
+
 name: Build APK
 
 on:
@@ -80,6 +81,10 @@ jobs:
             /home/runner/aventoria-resources.zip
             /home/runner/resources-version.txt
 
+      - name: Prepare minimum version marker
+        run: |
+          VER=$(grep '^version:' flutter/pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
+          echo "$VER" > /home/runner/version_min.txt
       - name: Publish release APK to GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
@@ -88,11 +93,11 @@ jobs:
           TAG="v$VER"
           NOTES=$(printf 'Сборка #%s (%s)\ncommit: %s' "$GITHUB_RUN_NUMBER" "$GITHUB_SHA" "$GITHUB_SHA")
           APK=flutter/build/app/outputs/flutter-apk/app-release.apk
-          if gh release create "$TAG" "$APK" /home/runner/aventoria-resources.zip /home/runner/resources-version.txt \
+          if gh release create "$TAG" "$APK" /home/runner/aventoria-resources.zip /home/runner/resources-version.txt /home/runner/version_min.txt \
             --title "Aventoria $TAG" --notes "$NOTES"; then
             echo "Новый релиз $TAG"
           else
-            gh release upload "$TAG" "$APK" /home/runner/aventoria-resources.zip /home/runner/resources-version.txt --clobber
+            gh release upload "$TAG" "$APK" /home/runner/aventoria-resources.zip /home/runner/resources-version.txt /home/runner/version_min.txt --clobber
             OLD_COMMIT=$(gh release view "$TAG" --json body -q .body | grep -o 'commit: [0-9a-f]*' | head -1 | cut -d' ' -f2 || true)
             if [ -n "$OLD_COMMIT" ] && [ "$OLD_COMMIT" != "$GITHUB_SHA" ]; then
               CODE_CHANGED=$(git diff --name-only "$OLD_COMMIT" "$GITHUB_SHA" -- flutter/lib flutter/android flutter/pubspec.yaml | wc -l)
