@@ -1,3 +1,4 @@
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -48,6 +49,7 @@ class AuctionService {
         final data = lotSnap.data() ?? const {};
         final sellerUid = data['seller_uid']?.toString() ?? '';
         if (sellerUid == uid) return 'Это ваш собственный лот';
+        if (sellerUid.isEmpty) return 'Лот повреждён: продавец не найден, покупка недоступна';
         final runePrice = (data['price_rune'] as num?)?.toInt() ?? 0;
         final useRune = runePrice > 0;
         final price =

@@ -1,3 +1,4 @@
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -19,10 +20,25 @@ class DailyRewardService {
     {'gold': 1500, 'rune': 3},
   ];
 
-  static int _dayNumber() {
-    final now = DateTime.now();
+  static int dayNumberOf(DateTime now) {
     final day = DateTime(now.year, now.month, now.day);
     return day.millisecondsSinceEpoch ~/ 86400000;
+  }
+
+  static int _dayNumber() => dayNumberOf(DateTime.now());
+
+  /// Серверное время Firestore (защита от перевода часов на устройстве).
+  static Future<DateTime> _serverNow() async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return DateTime.now();
+    final ref = FirebaseFirestore.instance.collection('users').doc(uid);
+    try {
+      await ref.update({'_srv_ping': FieldValue.serverTimestamp()});
+      final snap = await ref.get();
+      final ts = snap.data()?['_srv_ping'];
+      if (ts is Timestamp) return ts.toDate();
+    } catch (_) {}
+    return DateTime.now();
   }
 
   /// Серия игрока с учётом «сегодня/вчера».
@@ -56,7 +72,7 @@ class DailyRewardService {
       return await FirebaseFirestore.instance.runTransaction((tx) async {
         final snap = await tx.get(ref);
         final data = snap.data() ?? const {};
-        final today = _dayNumber();
+        final today = dayNumberOf(await _serverNow());
         final last = (data['daily_last_day'] as num?)?.toInt() ?? -100;
         if (last == today) return 'Награда уже забрана сегодня';
         final streak = streakOf(data) + 1;

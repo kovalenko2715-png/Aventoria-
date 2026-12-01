@@ -1,3 +1,4 @@
+
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -138,6 +139,22 @@ class ChatService {
       .map((s) => s.docs.length)
       .handleError((_) => 0);
 
+  /// Чистим историю чата: удаляем сообщения старше 7 дней (до 100 за вызов).
+  Future<void> _trimHistory() async {
+    try {
+      final cutoff = Timestamp.fromMillisecondsSinceEpoch(
+          DateTime.now().millisecondsSinceEpoch - 7 * 86400000);
+      final old = await FirebaseFirestore.instance
+          .collection('chat')
+          .where('created_at', isLessThan: cutoff)
+          .limit(100)
+          .get();
+      for (final d in old.docs) {
+        await d.reference.delete();
+      }
+    } catch (_) {}
+  }
+
   /// Системное сообщение в чат (видно во вкладке «Системные» и в «Общей»).
   Future<void> sendSystem(String text, {String tab = 'system'}) async {
     try {
@@ -149,6 +166,7 @@ class ChatService {
         'text': text,
         'created_at': FieldValue.serverTimestamp(),
       });
+      unawaited(_trimHistory());
     } catch (_) {}
   }
 
@@ -201,7 +219,7 @@ class ChatService {
           .orderBy('created_at', descending: true)
           .limit(1)
           .get();
-      var latest = DateTime.now().millisecondsSinceEpoch;
+      var latest = 0; // только серверное время, локальные часы не используем
       if (snap.docs.isNotEmpty) {
         final ts = snap.docs.first['created_at'];
         if (ts is Timestamp) latest = ts.millisecondsSinceEpoch;
