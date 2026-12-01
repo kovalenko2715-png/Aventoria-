@@ -333,7 +333,7 @@ class _MainScreenState extends State<MainScreen>
   void _openModule(String title) {
     Future<void> push(Widget screen) async {
       setState(() => _burgerOpen = false);
-      await Navigator.push(
+      final pushed = Navigator.push(
         context,
         PageRouteBuilder(
           opaque: false,
@@ -363,6 +363,9 @@ class _MainScreenState extends State<MainScreen>
           ),
         ),
       );
+      // Справочник раздела: при первом открытии — своя инструкция.
+      if (mounted) unawaited(maybeShowSectionIntro(context, title));
+      await pushed;
       if (mounted) setState(() {});
     }
 

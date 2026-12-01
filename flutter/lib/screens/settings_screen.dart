@@ -36,6 +36,56 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() => _loading = false);
   }
 
+  /// Справочник: список разделов, тап — инструкция раздела.
+  void _openSectionsGuide() {
+    final names = sectionIntros.keys.toList();
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) => Dialog(
+        backgroundColor: const Color(0xFA1A1A1A),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: kGoldColor.withOpacity(0.8), width: 2),
+        ),
+        child: Container(
+          width: 340,
+          constraints: const BoxConstraints(maxHeight: 440),
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('СПРАВОЧНИК ПО РАЗДЕЛАМ',
+                  style: TextStyle(
+                      color: kGoldColor,
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              Flexible(
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: names.length,
+                  itemBuilder: (_, i) => ListTile(
+                    dense: true,
+                    title: Text(names[i],
+                        style: const TextStyle(
+                            color: Colors.white, fontSize: 14)),
+                    trailing: const Icon(Icons.chevron_right,
+                        color: Color(0xFF808080), size: 18),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      showTutorial(context, sectionIntros[names[i]]!);
+                    },
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _toggleMusic() async {
     setState(() => _musicEnabled = !_musicEnabled);
     await AudioManager.instance.setMusicEnabled(_musicEnabled);
@@ -123,6 +173,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 children: [
                   const Expanded(
                     child: Text('📖 Пройти обучение',
+                        style: TextStyle(color: Colors.white, fontSize: 15)),
+                  ),
+                  const Icon(Icons.chevron_right,
+                      color: Color(0xFF808080), size: 18),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          GameCard(
+            child: InkWell(
+              onTap: () => _openSectionsGuide(),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text('📚 Справочник по разделам',
                         style: TextStyle(color: Colors.white, fontSize: 15)),
                   ),
                   const Icon(Icons.chevron_right,
