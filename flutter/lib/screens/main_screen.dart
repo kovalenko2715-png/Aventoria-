@@ -17,6 +17,7 @@ import '../services/pvp_service.dart';
 import '../services/world_boss_service.dart';
 import '../widgets/game_image.dart';
 import '../widgets/nickname_dialog.dart';
+import '../widgets/tutorial_overlay.dart';
 import 'admin_screen.dart';
 import 'arena_screen.dart';
 import 'auction_screen.dart';
@@ -272,6 +273,61 @@ class _MainScreenState extends State<MainScreen>
       _openModule('Ежедневка');
     }
     if (mounted) setState(() => _loading = false);
+    // Обучение при первом входе: предложение пройти/пропустить.
+    if (mounted &&
+        _player.isLoaded &&
+        _player.data?['tutorial_done'] != true) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _offerTutorial());
+    }
+  }
+
+  /// Ключи элементов для подсветки обучения.
+  final Map<String, GlobalKey> _tutorialKeys = {
+    for (final id in ['menu', 'guild', 'tavern', 'market', 'bosses', 'map', 'chat'])
+      id: GlobalKey(),
+  };
+
+  void _runTutorial() {
+    showTutorial(context, mainScreenSteps(keys: _tutorialKeys),
+        onDone: markTutorialDone);
+  }
+
+  Future<void> _offerTutorial() async {
+    final pass = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF151515),
+        title: Text('👋 Добро пожаловать, ${_player.name}!',
+            style: const TextStyle(
+                color: kGoldColor,
+                fontSize: 16,
+                fontWeight: FontWeight.bold)),
+        content: const Text(
+            'Пройти короткое обучение? Покажем, где что находится '
+            '(2 минуты). Можно повторить позже в настройках.',
+            style: TextStyle(color: Colors.white70, fontSize: 13)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Пропустить',
+                style: TextStyle(color: Colors.white54)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Пройти',
+                style: TextStyle(
+                    color: kGoldColor, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (pass == true) {
+      _runTutorial();
+    } else {
+      await markTutorialDone();
+    }
   }
 
   void _openModule(String title) {
@@ -646,9 +702,10 @@ class _MainScreenState extends State<MainScreen>
   }
 
   Widget _bottomNav() {
-    Widget nb(String label, {VoidCallback? onTap}) {
+    Widget nb(String label, {VoidCallback? onTap, Key? tKey}) {
       return Flexible(
         child: TextButton(
+          key: tKey,
           onPressed: onTap,
           style: TextButton.styleFrom(
             padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -675,12 +732,24 @@ class _MainScreenState extends State<MainScreen>
       ),
       child: Row(
         children: [
-          nb('≡ Меню', onTap: () => setState(() => _burgerOpen = !_burgerOpen)),
-          nb('🏰 Гильдия', onTap: () => _openModule('Гильдия')),
-          nb('🍸 Таверна', onTap: () => _openModule('Таверна')),
-          nb('💰Лавка', onTap: () => _openModule('Лавка')),
-          nb('🍾 Боссы', onTap: () => _openModule('Боссы')),
-          nb('🗺️ Карта', onTap: () => _openModule('Карта')),
+          nb('≡ Меню',
+              tKey: _tutorialKeys['menu'],
+              onTap: () => setState(() => _burgerOpen = !_burgerOpen)),
+          nb('🏰 Гильдия',
+              tKey: _tutorialKeys['guild'],
+              onTap: () => _openModule('Гильдия')),
+          nb('🍸 Таверна',
+              tKey: _tutorialKeys['tavern'],
+              onTap: () => _openModule('Таверна')),
+          nb('💰Лавка',
+              tKey: _tutorialKeys['market'],
+              onTap: () => _openModule('Лавка')),
+          nb('🍾 Боссы',
+              tKey: _tutorialKeys['bosses'],
+              onTap: () => _openModule('Боссы')),
+          nb('🗺️ Карта',
+              tKey: _tutorialKeys['map'],
+              onTap: () => _openModule('Карта')),
           StreamBuilder<int>(
             stream: ChatService.instance.unreadCount(),
             builder: (context, snap) {
@@ -714,6 +783,7 @@ class _MainScreenState extends State<MainScreen>
                       ? curvedPulse
                       : const AlwaysStoppedAnimation(1.0),
                   child: TextButton(
+                    key: _tutorialKeys['chat'],
                     onPressed: () => _openModule('Чат'),
                     style: TextButton.styleFrom(
                       padding: const EdgeInsets.symmetric(horizontal: 6),

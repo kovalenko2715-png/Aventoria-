@@ -6,6 +6,7 @@ import '../main.dart';
 import '../services/audio_manager.dart';
 import '../services/player_repository.dart';
 import '../widgets/module_window.dart';
+import '../widgets/tutorial_overlay.dart';
 import 'looks_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -112,6 +113,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
       child: ListView(
         padding: const EdgeInsets.all(14),
         children: [
+          GameCard(
+            child: InkWell(
+              onTap: () {
+                // Повтор обучения: шаги текстом по центру, поверх экрана.
+                showTutorial(context, mainScreenSteps());
+              },
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text('📖 Пройти обучение',
+                        style: TextStyle(color: Colors.white, fontSize: 15)),
+                  ),
+                  const Icon(Icons.chevron_right,
+                      color: Color(0xFF808080), size: 18),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
           GameCard(
             child: InkWell(
               onTap: _toggleMusic,
