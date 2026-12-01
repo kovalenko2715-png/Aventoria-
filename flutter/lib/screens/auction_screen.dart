@@ -18,7 +18,7 @@ class AuctionScreen extends StatefulWidget {
 
 class _AuctionScreenState extends State<AuctionScreen>
     with SingleTickerProviderStateMixin {
-  late final TabController _tabs = TabController(length: 2, vsync: this);
+  late final TabController _tabs = TabController(length: 3, vsync: this);
   final _search = TextEditingController();
   String _filter = 'all';
   String _sort = 'new';
@@ -227,6 +227,7 @@ class _AuctionScreenState extends State<AuctionScreen>
             tabs: const [
               Tab(text: '🛒 ЛОТЫ'),
               Tab(text: '💰 ПРОДАТЬ'),
+              Tab(text: '📋 МОИ ЛОТЫ'),
             ],
           ),
           Expanded(
@@ -235,6 +236,7 @@ class _AuctionScreenState extends State<AuctionScreen>
               children: [
                 _lotsTab(),
                 _sellTab(),
+                _myLotsTab(),
               ],
             ),
           ),
@@ -432,6 +434,52 @@ class _AuctionScreenState extends State<AuctionScreen>
                 ),
         ],
       ),
+    );
+  }
+
+  /// Только мои лоты: что сейчас висит от моего имени. Без orderBy в запросе
+  /// (сортировка на клиенте — не нужен составной индекс Firestore).
+  Widget _myLotsTab() {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: _lots.where('seller_uid', isEqualTo: _myUid).snapshots(),
+      builder: (context, snap) {
+        if (snap.hasError) {
+          return const Center(
+            child: Text('Не удалось загрузить твои лоты',
+                style: TextStyle(color: Colors.redAccent, fontSize: 12)),
+          );
+        }
+        if (!snap.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final docs = snap.data!.docs.toList()
+          ..sort((a, b) {
+            final ta = (a.data()['created_at'] as Timestamp?)?.millisecondsSinceEpoch ?? 0;
+            final tb = (b.data()['created_at'] as Timestamp?)?.millisecondsSinceEpoch ?? 0;
+            return tb.compareTo(ta);
+          });
+        if (docs.isEmpty) {
+          return const Center(
+            child: Text(
+                'У тебя нет выставленных лотов.\n\nВкладка «💰 ПРОДАТЬ» — '
+                'выставить предмет на аукцион.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white54, fontSize: 13)),
+          );
+        }
+        return ListView(
+          padding: const EdgeInsets.all(10),
+          children: [
+            const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: Text('Твои лоты: покупатель купит их по твоей цене. '
+                  '«Снять» — вернёт предмет в инвентарь.',
+                  style: TextStyle(color: Colors.white54, fontSize: 12)),
+            ),
+            for (final lot in docs) _lotCard(lot),
+          ],
+        );
+      },
     );
   }
 
