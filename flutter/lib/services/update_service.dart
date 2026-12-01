@@ -1,4 +1,5 @@
 
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -78,13 +79,15 @@ class UpdateService {
       for (final a in assets) {
         if ((a['name'] as String? ?? '') == 'version_min.txt') {
           try {
-            final r2 = await client.openUrl('GET',
+            final client2 = HttpClient();
+            final r2 = await client2.openUrl('GET',
                 Uri.parse(a['browser_download_url'] as String));
             if (r2.statusCode == 200) {
               final txt = await r2.transform(utf8.decoder).join();
               _minVersion = normalized(txt.trim());
             }
             r2.detachSocket().ignore();
+            client2.close(force: true);
           } catch (_) {}
         }
       }
