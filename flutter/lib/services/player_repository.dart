@@ -1,8 +1,11 @@
+
 import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+
+import 'package:cloud_functions/cloud_functions.dart';
 
 import 'event_service.dart';
 import 'items_catalog.dart';
@@ -473,6 +476,44 @@ extension BattleRewards on PlayerRepository {
           levelAfter: 1,
           statPointsGained: 0);
     }
+    // Сначала пробуем серверную функцию (анти-чит): сервер сам клампит
+    // значения, считает ивент-множители и пишет транзакцией. Если функции
+    // ещё нет (не задеплоена) или связь оборвалась — работаем по-старому.
+    try {
+      final callable = FirebaseFunctions.instance.httpsCallable('claimBattleReward');
+      final res = await callable
+          .call({'gold': gold, 'exp': exp, 'victory': victory})
+          .timeout(const Duration(seconds: 15));
+      final d = (res.data as Map?)?.cast<String, dynamic>() ?? const {};
+      final serverResult = BattleRewardResult(
+        goldGained: (d['goldGained'] as num?)?.toInt() ?? 0,
+        expGained: (d['expGained'] as num?)?.toInt() ?? 0,
+        levelBefore: (d['levelBefore'] as num?)?.toInt() ?? 1,
+        levelAfter: (d['levelAfter'] as num?)?.toInt() ?? 1,
+        statPointsGained: (d['statPointsGained'] as num?)?.toInt() ?? 0,
+      );
+      if (_data != null) {
+        final stats = Map<String, dynamic>.from(
+            _data!['stats_pvp'] as Map<String, dynamic>? ?? const {});
+        stats['monsters'] =
+            ((stats['monsters'] as num?)?.toInt() ?? 0) + (victory ? 1 : 0);
+        stats['earned'] = ((stats['earned'] as num?)?.toInt() ?? 0) +
+            (victory ? serverResult.goldGained : 0);
+        applyData({
+          ..._data!,
+          'gold': serverResult.goldGained + ((_data!['gold'] as num?)?.toInt() ?? 0),
+          'exp': serverResult.expGained + ((_data!['exp'] as num?)?.toInt() ?? 0),
+          'level': serverResult.levelAfter,
+          'stat_points': ((_data!['stat_points'] as num?)?.toInt() ?? 0) +
+              serverResult.statPointsGained,
+          'stats_pvp': stats,
+        });
+      }
+      return serverResult;
+    } catch (_) {
+      // фолбэк: локальная транзакция ниже
+    }
+
     final db = FirebaseFirestore.instance;
     final ref = db.collection('users').doc(uid);
 
