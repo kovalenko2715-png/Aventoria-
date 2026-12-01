@@ -1,3 +1,4 @@
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -9,6 +10,9 @@ class GuildService {
   static final GuildService instance = GuildService._();
 
   static const int maxMembers = 30;
+
+  /// Цена создания гильдии (золото) — защита от спама гильдиями.
+  static const int createCostGold = 5000;
 
   FirebaseFirestore get _db => FirebaseFirestore.instance;
   String? get _uid => FirebaseAuth.instance.currentUser?.uid;
@@ -54,6 +58,10 @@ class GuildService {
         if (existing != null && existing.isNotEmpty) {
           return 'Ты уже состоишь в гильдии';
         }
+        final gold = (uSnap.data()?['gold'] as num?)?.toInt() ?? 0;
+        if (gold < createCostGold) {
+          return 'Для создания гильдии нужно $createCostGold золота';
+        }
         final now = DateTime.now().millisecondsSinceEpoch;
         tx.set(gRef, {
           'name': clean,
@@ -71,6 +79,7 @@ class GuildService {
           'guild_id': gid,
           'guild_name': clean,
           'guild_role': 'leader',
+          'gold': FieldValue.increment(-createCostGold),
         });
         return null;
       });

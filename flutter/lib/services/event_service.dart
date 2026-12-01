@@ -1,12 +1,14 @@
+
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import 'chat_service.dart';
 
 /// Авто-календарь игровых событий + ручное управление из админки.
 ///
-/// Все события считаются по локальному времени устройства:
+/// Все события считаются по серверному времени Firestore (offset синхронизируется при init):
 ///  - выходные x2 опыт  (сб 00:00 — пн 00:00)
 ///  - час золота        (каждый день 21:00 — 22:00)
 ///  - Пасха 🐣          (западная Пасха + 1 день, по году)
@@ -22,6 +24,27 @@ class EventService {
   FirebaseFirestore get _db => FirebaseFirestore.instance;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _sub;
   Map<String, dynamic>? _settings;
+
+  /// Смещение часов устройства относительно сервера (синхронизируется при init).
+  Duration _serverOffset = Duration.zero;
+
+  Future<void> _syncServerOffset() async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+    try {
+      final ref = _db.collection('users').doc(uid);
+      final before = DateTime.now();
+      await ref.update({'_srv_ping': FieldValue.serverTimestamp()});
+      final snap = await ref.get();
+      final ts = snap.data()?['_srv_ping'];
+      if (ts is Timestamp) {
+        _serverOffset = ts.toDate().difference(before);
+      }
+    } catch (_) {}
+  }
+
+  /// Текущее время, скорректированное по серверу.
+  DateTime _now() => DateTime.now().add(_serverOffset);
 
   /// id -> {name, emoji, desc, exp, gold}
   static const Map<String, Map<String, dynamic>> eventDefs = {
@@ -68,6 +91,7 @@ class EventService {
         .doc('events')
         .snapshots()
         .listen((s) => _settings = s.data());
+    unawaited(_syncServerOffset());
   }
 
   void dispose() {
@@ -86,7 +110,7 @@ class EventService {
   int? _forcedUntil(String id) {
     final forced = (_settings?['forced'] as Map<dynamic, dynamic>?);
     final v = (forced?[id] as num?)?.toInt() ?? 0;
-    final now = DateTime.now().millisecondsSinceEpoch;
+    final now = _now().millisecondsSinceEpoch;
     return v > now ? v : null;
   }
 
@@ -149,7 +173,7 @@ class EventService {
 
   /// Активно ли событие сейчас (форс из админки имеет приоритет).
   bool isActive(String id, {DateTime? now}) {
-    final t = now ?? DateTime.now();
+    final t = now ?? _now();
     final f = _forcedUntil(id);
     if (f != null) return true;
     if (autoOff(id)) return false;
@@ -157,7 +181,7 @@ class EventService {
   }
 
   Duration? untilEnd(String id, {DateTime? now}) {
-    final t = now ?? DateTime.now();
+    final t = now ?? _now();
     final f = _forcedUntil(id);
     if (f != null) {
       return Duration(milliseconds: f - t.millisecondsSinceEpoch);
@@ -181,7 +205,7 @@ class EventService {
   /// (вкладка «События»): активные первыми.
   List<({String id, DateTime start, DateTime end, bool active})> calendar(
       {int daysAhead = 35}) {
-    final now = DateTime.now();
+    final now = _now();
     final to = now.add(Duration(days: daysAhead));
     final out = <({String id, DateTime start, DateTime end, bool active})>[];
     for (final id in eventDefs.keys) {
@@ -221,7 +245,7 @@ class EventService {
   /// Объявление в чат о только что начавшихся событиях
   /// (один ключ на событие за окно — повторов от разных клиентов не будет).
   Future<void> announceActive() async {
-    final now = DateTime.now();
+    final now = _now();
     for (final id in eventDefs.keys) {
       if (!isActive(id, now: now)) continue;
       final end = untilEnd(id, now: now);
