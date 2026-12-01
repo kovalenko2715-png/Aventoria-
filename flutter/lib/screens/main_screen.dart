@@ -1,3 +1,4 @@
+
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -265,19 +266,31 @@ class _MainScreenState extends State<MainScreen>
       // Планируем push-уведомления о пробуждении боссов (работают и при закрытой игре).
       PushNotify.instance.scheduleBossWindows();
     }
-    // Ежедневная награда: если сегодня ещё не забирали — красиво
-    // показываем календарь сразу после входа.
+    // Обучение при первом входе: предложение пройти/пропустить.
+    // Календарь ежедневки НЕ открываем одновременно с ним — раньше
+    // они накладывались и мешали друг другу.
+    final tutorialPending = mounted &&
+        _player.isLoaded &&
+        _player.data?['tutorial_done'] != true;
+    // Ежедневная награда: авто-открываем календарь только если
+    // обучение уже пройдено.
     if (mounted &&
+        !tutorialPending &&
         _player.isLoaded &&
         DailyRewardService.canClaim(_player.data)) {
       _openModule('Ежедневка');
     }
     if (mounted) setState(() => _loading = false);
-    // Обучение при первом входе: предложение пройти/пропустить.
-    if (mounted &&
-        _player.isLoaded &&
-        _player.data?['tutorial_done'] != true) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _offerTutorial());
+    if (tutorialPending) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        await _offerTutorial();
+        // После обучения показываем календарь, если награда не забрана.
+        if (mounted &&
+            _player.isLoaded &&
+            DailyRewardService.canClaim(_player.data)) {
+          _openModule('Ежедневка');
+        }
+      });
     }
   }
 
