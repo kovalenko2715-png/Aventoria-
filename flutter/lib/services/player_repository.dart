@@ -93,6 +93,7 @@ class PlayerRepository extends ChangeNotifier {
   }
 
   Future<void> loadOrCreate(User user) async {
+    await enforceBan(user.uid);
     final db = FirebaseFirestore.instance;
     final ref = db.collection('users').doc(user.uid);
     final doc = await ref.get();
@@ -173,6 +174,43 @@ class PlayerRepository extends ChangeNotifier {
     } catch (_) {}
   }
 
+
+  /// Журнал дохода (анти-чит): каждая выдача золота пишется
+  /// в income_log. Править/удалять записи нельзя никому.
+  static Future<void> logIncome(int amount, String source,
+      {String? uid, String? playerName}) async {
+    final id = uid ?? FirebaseAuth.instance.currentUser?.uid;
+    if (id == null || amount <= 0) return;
+    try {
+      final n = DateTime.now();
+      final day =
+          '${n.year}${n.month.toString().padLeft(2, '0')}${n.day.toString().padLeft(2, '0')}';
+      await FirebaseFirestore.instance.collection('income_log').add({
+        'uid': id,
+        'name': playerName ?? '',
+        'amount': amount,
+        'source': source,
+        'day': day,
+        'created_at': FieldValue.serverTimestamp(),
+      });
+    } catch (_) {}
+  }
+
+  /// Проверка бана при входе: забаненным вход закрыт.
+  static Future<void> enforceBan(String uid) async {
+    try {
+      final ban =
+          await FirebaseFirestore.instance.collection('bans').doc(uid).get();
+      if (ban.exists) {
+        final reason = ban.data()?['reason']?.toString() ?? 'нарушение правил';
+        await FirebaseAuth.instance.signOut();
+        throw Exception('Твой аккаунт заблокирован: ' + reason);
+      }
+    } catch (e) {
+      if (e.toString().contains('заблокирован')) rethrow;
+      // не смогли проверить (сеть) — не блокируем вход
+    }
+  }
   Future<void> updateField(String key, Object value) async {
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid == null) return;
@@ -410,6 +448,7 @@ class PlayerRepository extends ChangeNotifier {
       });
       return true;
     });
+    if (ok) await logIncome(price, 'sell');
     if (!ok || _data == null) return ok;
     final inv = List<dynamic>.from(inventory);
     var idx = -1;
@@ -509,6 +548,7 @@ extension BattleRewards on PlayerRepository {
           'stats_pvp': stats,
         });
       }
+      await logIncome(serverResult.goldGained, 'battle', playerName: name);
       return serverResult;
     } catch (_) {
       // фолбэк: локальная транзакция ниже
@@ -548,6 +588,8 @@ extension BattleRewards on PlayerRepository {
         statPointsGained: statGain,
       );
     });
+
+    await logIncome(result.goldGained, 'battle', playerName: name);
 
     if (_data != null) {
       final stats = Map<String, dynamic>.from(

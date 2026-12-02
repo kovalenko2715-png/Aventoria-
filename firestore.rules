@@ -7,34 +7,42 @@ service cloud.firestore {
       return signedIn() && request.auth.token.email == 'kovalenko2715@gmail.com';
     }
 
-    // Профили игроков: пишет только владелец документа.
     match /users/{uid} {
       allow read: if signedIn();
-      allow create, update: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.auth.uid == uid;
+      allow update: if signedIn() && (request.auth.uid == uid || isGameOwner());
       allow delete: if false;
     }
 
-    // Админы: меняет только владелец игры (email) или консоль Firebase.
     match /admins/{uid} {
       allow read: if signedIn();
       allow write: if isGameOwner();
     }
 
-    // Онлайн-статусы: игрок пишет только свой документ.
+    // Баны: ставит только владелец игры.
+    match /bans/{uid} {
+      allow read: if signedIn();
+      allow write: if isGameOwner();
+    }
+
+    // Журнал дохода (анти-чит): только добавление, править нельзя никому.
+    match /income_log/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
     match /presence/{uid} {
       allow read: if signedIn();
       allow create, update, delete: if signedIn() && request.auth.uid == uid;
     }
 
-    // Гильдии: создать может только будущий лидер; состав меняют транзакции.
     match /guilds/{gid} {
       allow read: if signedIn();
       allow create: if signedIn() && request.resource.data.leader_uid == request.auth.uid;
       allow update, delete: if signedIn();
     }
 
-    // Аукцион: лот создаёт только продавец, менять лоты нельзя,
-    // удаляет транзакция покупки/снятия.
     match /auction/{lotId} {
       allow read: if signedIn();
       allow create: if signedIn() && request.resource.data.seller_uid == request.auth.uid;
@@ -42,8 +50,6 @@ service cloud.firestore {
       allow delete: if signedIn();
     }
 
-    // Чат: писать может любой авторизованный, редактировать нельзя,
-    // удалять можно только сообщения старше 6 дней (авто-чистка).
     match /chat/{msgId} {
       allow read: if signedIn();
       allow create: if signedIn();
@@ -53,21 +59,36 @@ service cloud.firestore {
         && request.time - resource.data.created_at > duration.value(6, 'd');
     }
 
-    // Заявки на смену ника: игрок управляет только своей.
     match /nick_requests/{uid} {
       allow read: if signedIn();
       allow write: if signedIn() && request.auth.uid == uid;
     }
 
-    // Настройки (ивенты и т.п.): читают все, меняет только владелец игры.
+    match /nicknames/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
     match /settings/{docId} {
       allow read: if signedIn();
       allow write: if isGameOwner();
     }
 
-    // Остальные коллекции (арена, каталоги и т.п.): как раньше —
-    // только для авторизованных. Ужесточаются по мере переноса на Functions.
-    match /{document=**} {
+    match /catalog/{docId} {
+      allow read: if signedIn();
+      allow write: if isGameOwner();
+    }
+
+    match /mail/{docId} {
+      allow read, create, update, delete: if signedIn();
+    }
+
+    match /pvp_battles/{docId} {
+      allow read, write: if signedIn();
+    }
+
+    match /boss_rooms/{docId} {
       allow read, write: if signedIn();
     }
   }

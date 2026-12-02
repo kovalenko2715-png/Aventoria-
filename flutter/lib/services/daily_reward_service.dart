@@ -2,6 +2,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import 'player_repository.dart';
+
 /// Ежедневная награда: 7-дневный цикл, серия (streak) растёт, если
 /// заходить каждый день; пропуск сбрасывает серию на 1-й день.
 /// Хранится в документе игрока: daily_streak, daily_last_day, daily_total.
@@ -69,7 +71,7 @@ class DailyRewardService {
     if (uid == null) return 'Нужно войти в аккаунт';
     final ref = FirebaseFirestore.instance.collection('users').doc(uid);
     try {
-      return await FirebaseFirestore.instance.runTransaction((tx) async {
+      final result = await FirebaseFirestore.instance.runTransaction((tx) async {
         final snap = await tx.get(ref);
         final data = snap.data() ?? const {};
         final today = dayNumberOf(await _serverNow());
@@ -94,6 +96,13 @@ class DailyRewardService {
           'streak': streak,
         };
       });
+      if (result is Map) {
+        await PlayerRepository.logIncome(
+            (result['gold'] as num?)?.toInt() ?? 0,
+            'daily',
+            playerName: PlayerRepository.instance.name);
+      }
+      return result;
     } catch (e) {
       return 'Ошибка: $e';
     }

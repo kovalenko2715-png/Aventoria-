@@ -14,6 +14,7 @@ import '../services/player_repository.dart';
 import '../services/github_publish_service.dart';
 import '../services/event_service.dart';
 import '../services/items_catalog.dart';
+import 'players_admin_screen.dart';
 import '../services/item_drafts.dart';
 import '../services/world_boss_service.dart';
 import '../widgets/game_image.dart';
@@ -1214,7 +1215,13 @@ _statEditor('ТРЕБОВАНИЯ — какой герой может наде�
                   style: TextStyle(
                       color: Colors.white, fontWeight: FontWeight.bold)),
               const SizedBox(height: 6),
-              _adminButton('➕ Создать предмет (сразу в игру, уйдёт в GitHub при наличии токена)',
+              _adminButton('👥 Игроки: список, бан, откат золота',
+                  () => _openPlayersAdmin(context)),
+              const SizedBox(height: 6),
+              _adminButton('🗑 Удалить предмет (созданный в игре)',
+                  () => _deleteItemPreset(context)),
+              const SizedBox(height: 6),
+_adminButton('➕ Создать предмет (сразу в игру, уйдёт в GitHub при наличии токена)',
                   () => _showItemForm(context)),
               const SizedBox(height: 6),
               _adminButton('📝 Изменить предмет по ID / выкинуть картинку',
@@ -1763,5 +1770,61 @@ _statEditor('ТРЕБОВАНИЯ — какой герой может наде�
         ],
       ),
     );
+  }
+
+  void _openPlayersAdmin(BuildContext context) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const PlayersAdminScreen()),
+    );
+  }
+
+  /// Удалить предмет, созданный прямо в игре (кастомный пресет):
+  /// снимает перезапись каталога и убирает запись из лавки.
+  Future<void> _deleteItemPreset(BuildContext context) async {
+    final ids = ItemsCatalog.instance.catalogOnlyIds;
+    if (ids.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Созданных в игре предметов нет')));
+      return;
+    }
+    final id = await showDialog<String>(
+      context: context,
+      builder: (_) => SimpleDialog(
+        backgroundColor: const Color(0xFF1b1b26),
+        title: const Text('Какой предмет удалить?',
+            style: TextStyle(color: Colors.white, fontSize: 16)),
+        children: [
+          for (final itemId in ids)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, itemId),
+              child: Text(itemId,
+                  style: const TextStyle(color: Colors.white70)),
+            ),
+        ],
+      ),
+    );
+    if (id == null) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        backgroundColor: const Color(0xFF1b1b26),
+        title: Text('Удалить ' + id + '?',
+            style: const TextStyle(color: Colors.white, fontSize: 16)),
+        content: const Text('Пропадёт из каталога и лавки у всех игроков.',
+            style: TextStyle(color: Colors.white54, fontSize: 13)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Отмена')),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Удалить')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await ItemsCatalog.instance.removeItemOverride(id);
+    await ItemsCatalog.instance.removeShopEntry(id);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Удалено: ' + id)));
+    }
   }
 }

@@ -1,6 +1,7 @@
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'player_repository.dart';
 
 /// Аукцион: коллекция `auction` с лотами. Покупка и снятие лота —
 /// одни транзакции: двойная покупка невозможна, деньги не теряются.
@@ -41,8 +42,11 @@ class AuctionService {
     if (uid == null) return 'Нужно войти в аккаунт';
     final lotRef = _lots.doc(lotId);
     final buyerRef = FirebaseFirestore.instance.collection('users').doc(uid);
+    var payoutUid = '';
+    var payoutName = '';
+    var payoutAmount = 0;
     try {
-      return await FirebaseFirestore.instance.runTransaction<String?>(
+      final result = await FirebaseFirestore.instance.runTransaction<String?>(
           (tx) async {
         final lotSnap = await tx.get(lotRef);
         if (!lotSnap.exists) return 'Лот уже купил кто-то другой';
@@ -74,11 +78,19 @@ class AuctionService {
           if (payout > 0) {
             tx.update(FirebaseFirestore.instance.collection('users').doc(sellerUid),
                 {'gold': FieldValue.increment(payout)});
+            payoutUid = sellerUid;
+            payoutName = data['seller_name']?.toString() ?? '';
+            payoutAmount = payout;
           }
         }
         tx.delete(lotRef);
         return null;
       });
+      if (payoutUid.isNotEmpty && payoutAmount > 0) {
+        await PlayerRepository.logIncome(payoutAmount, 'auction',
+            uid: payoutUid, playerName: payoutName);
+      }
+      return result;
     } catch (e) {
       return 'Ошибка: $e';
     }
