@@ -16,6 +16,7 @@ class PlayersAdminScreen extends StatefulWidget {
 class _PlayersAdminScreenState extends State<PlayersAdminScreen> {
   String _search = '';
   final Set<String> _flagged = {};
+  final Map<String, int> _dayTotals = {};
 
   String _todayKey() {
     final n = DateTime.now();
@@ -111,6 +112,11 @@ class _PlayersAdminScreenState extends State<PlayersAdminScreen> {
     });
   }
 
+  Future<void> _resolveReport(String docId) async {
+    await FirebaseFirestore.instance.collection('reports').doc(docId).update(
+      {'status': 'ok'});
+  }
+
   @override
   Widget build(BuildContext context) {
     final today = _todayKey();
@@ -135,6 +141,46 @@ class _PlayersAdminScreenState extends State<PlayersAdminScreen> {
             onChanged: (v) => setState(() => _search = v.trim().toLowerCase()),
           ),
         ),
+        // Жалобы (авто-детект крупных начислений)
+        StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: FirebaseFirestore.instance
+              .collection('reports')
+              .where('status', isEqualTo: 'new')
+              .limit(20)
+              .snapshots(),
+          builder: (context, repSnap) {
+            final reports = repSnap.data?.docs ?? const <QueryDocumentSnapshot<Map<String, dynamic>>>[];
+            if (reports.isEmpty) return const SizedBox.shrink();
+            return Container(
+              width: double.infinity,
+              color: const Color(0xFF2a0f0f),
+              padding: const EdgeInsets.all(8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('🚨 Подозрительные начисления (' + reports.length.toString() + ')',
+                      style: const TextStyle(color: Colors.redAccent,
+                          fontSize: 12, fontWeight: FontWeight.bold)),
+                  for (final r in reports.take(5))
+                    Row(children: [
+                      Expanded(
+                        child: Text(
+                          (r.data()['name']?.toString() ?? '') + ' — ' +
+                          (r.data()['reason']?.toString() ?? ''),
+                          style: const TextStyle(color: Colors.redAccent, fontSize: 11),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => _resolveReport(r.id),
+                        child: const Text('Ок',
+                            style: TextStyle(fontSize: 11))),
+                    ]),
+                ],
+              ),
+            );
+          },
+        ),
         // Топ дохода за сегодня (аномалии помечены флагом)
         StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
           stream: FirebaseFirestore.instance
@@ -157,9 +203,18 @@ class _PlayersAdminScreenState extends State<PlayersAdminScreen> {
             }
             rows.sort((a, b) => (b['amount'] as int).compareTo(a['amount'] as int));
             final top = rows.take(15).toList();
+            final totals = <String, int>{};
+            for (final r in rows) {
+              final u = r['uid'] as String;
+              totals[u] = (totals[u] ?? 0) + (r['amount'] as int);
+            }
             _flagged
               ..clear()
+              ..addAll(totals.entries.where((e) => e.value > 20000).map((e) => e.key))
               ..addAll(rows.where((r) => (r['amount'] as int) > 100000).map((r) => r['uid'] as String));
+            _dayTotals
+              ..clear()
+              ..addAll(totals);
             return Container(
               width: double.infinity,
               color: const Color(0xFF16161f),
@@ -252,6 +307,13 @@ class _PlayersAdminScreenState extends State<PlayersAdminScreen> {
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
+                              if (_dayTotals[uid] != null && _dayTotals[uid]! > 0)
+                                Text('Доход за сегодня: +' + _dayTotals[uid].toString(),
+                                    style: TextStyle(
+                                        color: (_dayTotals[uid] ?? 0) > 20000
+                                            ? Colors.redAccent
+                                            : Colors.white54,
+                                        fontSize: 11)),
                               if (email.isNotEmpty)
                                 Text(email,
                                     style: const TextStyle(

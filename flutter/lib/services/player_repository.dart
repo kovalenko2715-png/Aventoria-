@@ -193,6 +193,26 @@ class PlayerRepository extends ChangeNotifier {
         'day': day,
         'created_at': FieldValue.serverTimestamp(),
       });
+      await _reportIfSuspicious(id, playerName ?? '', amount, source, day);
+    } catch (_) {}
+  }
+
+  /// Авто-жалоба: разовое начисление 5000+ золота попадает в reports,
+  /// админ видит это на экране игроков и решает: ок / бан / откат.
+  static Future<void> _reportIfSuspicious(String uid, String name,
+      int amount, String source, String day) async {
+    if (amount < 5000) return;
+    try {
+      await FirebaseFirestore.instance.collection('reports').add({
+        'uid': uid,
+        'name': name,
+        'amount': amount,
+        'source': source,
+        'day': day,
+        'reason': 'Крупное начисление: ' + amount.toString() + ' золота (' + source + ')',
+        'status': 'new',
+        'created_at': FieldValue.serverTimestamp(),
+      });
     } catch (_) {}
   }
 

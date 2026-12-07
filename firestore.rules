@@ -19,17 +19,21 @@ service cloud.firestore {
       allow write: if isGameOwner();
     }
 
-    // Баны: ставит только владелец игры.
     match /bans/{uid} {
       allow read: if signedIn();
       allow write: if isGameOwner();
     }
 
-    // Журнал дохода (анти-чит): только добавление, править нельзя никому.
     match /income_log/{id} {
       allow read: if signedIn();
       allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
       allow update, delete: if false;
+    }
+
+    match /reports/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn();
+      allow update, delete: if isGameOwner();
     }
 
     match /presence/{uid} {
