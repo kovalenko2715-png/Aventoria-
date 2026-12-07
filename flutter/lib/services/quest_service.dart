@@ -221,6 +221,10 @@ class QuestState {
       statGainLocal = statGain;
     });
 
+    if (gold > 0) {
+      await PlayerRepository.logIncome(gold, 'quest');
+    }
+
     // Очки идут и в копилку гильдии (если игрок в гильдии)
     await GuildService.instance.addGuildPoints(points);
 

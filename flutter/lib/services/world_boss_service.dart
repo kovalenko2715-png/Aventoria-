@@ -529,6 +529,7 @@ class WorldBossService {
     final player = PlayerRepository.instance;
     final uid = player.uid ?? '';
     if (uid.isEmpty) return 'no';
+    var bossGold = 0;
     try {
       final userRef = _db.collection('users').doc(uid);
       final result = await _db.runTransaction<String>((tx) async {
@@ -575,6 +576,7 @@ class WorldBossService {
         final statGain = levelAfter > levelBefore
             ? (levelAfter - levelBefore) * 3
             : 0;
+        bossGold = goldGain;
         tx.update(userRef, {
           'inventory': inv,
           'boss_rewarded': claimed,
@@ -587,6 +589,9 @@ class WorldBossService {
         });
         return won ? 'win' : 'lose';
       });
+      if (bossGold > 0) {
+        await PlayerRepository.logIncome(bossGold, 'boss');
+      }
       final fresh = await userRef.get();
       player.applyData(fresh.data());
       return result;

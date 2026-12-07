@@ -579,8 +579,28 @@ extension BattleRewards on PlayerRepository {
 
     // Ивенты (выходные x2 опыт, час золота и т.д.) умножают награду.
     final evMult = EventService.instance.multipliers();
-    final goldMult = (gold * evMult.gold).round();
-    final expMult = (exp * evMult.exp).round();
+    // Анти-чит (пока нет сервера): клиент прислал награду — клампим
+    // разовое начисление и ограничиваем число оплаченных боёв в день.
+    final clampedGold = gold > 1000 ? 1000 : (gold < 0 ? 0 : gold);
+    final clampedExp = exp > 1000 ? 1000 : (exp < 0 ? 0 : exp);
+    final nowDt = DateTime.now();
+    final battleDay =
+        '${nowDt.year}${nowDt.month.toString().padLeft(2, '0')}${nowDt.day.toString().padLeft(2, '0')}';
+    try {
+      final pre = await ref.get();
+      final preData = pre.data() ?? const {};
+      if (preData['battle_day']?.toString() == battleDay &&
+          ((preData['battle_count'] as num?)?.toInt() ?? 0) >= 50) {
+        return const BattleRewardResult(
+            goldGained: 0,
+            expGained: 0,
+            levelBefore: 1,
+            levelAfter: 1,
+            statPointsGained: 0);
+      }
+    } catch (_) {}
+    final goldMult = (clampedGold * evMult.gold).round();
+    final expMult = (clampedExp * evMult.exp).round();
 
     final result = await db.runTransaction((tx) async {
       final snap = await tx.get(ref);
@@ -591,9 +611,15 @@ extension BattleRewards on PlayerRepository {
       final levelAfter = 1 + newExp ~/ kExpPerLevel;
       final statGain = levelAfter > levelBefore ? (levelAfter - levelBefore) * 3 : 0;
 
+      final sameDay = current['battle_day']?.toString() == battleDay;
       tx.update(ref, {
         'gold': FieldValue.increment(goldMult),
         'exp': newExp,
+        'battle_day': battleDay,
+        'battle_count': (sameDay
+                ? ((current['battle_count'] as num?)?.toInt() ?? 0)
+                : 0) +
+            1,
         'level': levelAfter,
         'stat_points': FieldValue.increment(statGain),
         'stats_pvp.monsters': FieldValue.increment(victory ? 1 : 0),

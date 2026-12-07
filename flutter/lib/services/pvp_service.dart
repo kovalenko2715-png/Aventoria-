@@ -540,6 +540,7 @@ class PvpService {
   /// выдача и создание золота из воздуха невозможны.
   Future<String> grantRewards(String battleId) async {
     final player = PlayerRepository.instance;
+    var pvpGold = 0;
     try {
       final myUid = player.uid ?? '';
       if (myUid.isEmpty) return 'no';
@@ -589,6 +590,7 @@ class PvpService {
               ? (iWon ? bet * 2 : 0)
               : (iWon ? bet : -bet);
         }
+        pvpGold = goldDelta;
         claimed[battleId] = true;
         tx.update(userRef, {
           'rating': newRating,
@@ -602,6 +604,9 @@ class PvpService {
         });
         return iWon ? 'win' : 'lose';
       });
+      if (pvpGold > 0) {
+        await PlayerRepository.logIncome(pvpGold, 'pvp');
+      }
       final fresh = await userRef.get();
       player.applyData(fresh.data());
       return result;
