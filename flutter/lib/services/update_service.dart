@@ -80,13 +80,14 @@ class UpdateService {
         if ((a['name'] as String? ?? '') == 'version_min.txt') {
           try {
             final client2 = HttpClient();
-            final r2 = await client2.openUrl('GET',
+            final rq2 = await client2.getUrl(
                 Uri.parse(a['browser_download_url'] as String));
-            if (r2.statusCode == 200) {
-              final txt = await r2.transform(utf8.decoder).join();
+            final rs2 =
+                await rq2.close().timeout(const Duration(seconds: 15));
+            if (rs2.statusCode == 200) {
+              final txt = await rs2.transform(utf8.decoder).join();
               _minVersion = normalized(txt.trim());
             }
-            r2.detachSocket().ignore();
             client2.close(force: true);
           } catch (_) {}
         }

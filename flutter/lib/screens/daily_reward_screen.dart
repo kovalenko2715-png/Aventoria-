@@ -38,7 +38,7 @@ class _DailyRewardScreenState extends State<DailyRewardScreen>
       final data = PlayerRepository.instance.data;
       if (data != null) {
         DailyRewardService.instance.applyLocal(data, res);
-        PlayerRepository.instance.notifyListeners();
+        PlayerRepository.instance.refreshUi();
       }
       setState(() => _result = res);
     } else {

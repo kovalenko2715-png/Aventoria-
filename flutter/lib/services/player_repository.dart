@@ -154,6 +154,9 @@ class PlayerRepository extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Уведомить слушателей об изменении данных извне (после claim ежедневки).
+  void refreshUi() => notifyListeners();
+
   void applyData(Map<String, dynamic>? value) {
     _data = value;
     _loaded = true;
@@ -568,7 +571,7 @@ extension BattleRewards on PlayerRepository {
           'stats_pvp': stats,
         });
       }
-      await logIncome(serverResult.goldGained, 'battle', playerName: name);
+      await PlayerRepository.logIncome(serverResult.goldGained, 'battle', playerName: name);
       return serverResult;
     } catch (_) {
       // фолбэк: локальная транзакция ниже
@@ -635,7 +638,7 @@ extension BattleRewards on PlayerRepository {
       );
     });
 
-    await logIncome(result.goldGained, 'battle', playerName: name);
+    await PlayerRepository.logIncome(result.goldGained, 'battle', playerName: name);
 
     if (_data != null) {
       final stats = Map<String, dynamic>.from(

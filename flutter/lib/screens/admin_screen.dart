@@ -399,7 +399,7 @@ _statEditor('ТРЕБОВАНИЯ — какой герой может наде�
                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                       content: Text(syncMsg == null
                           ? 'Сохранено (в game_data.dart не отправлено — нужен токен GitHub)'
-                          : 'Сохранено. ' + syncMsg!)));
+                          : 'Сохранено. ' + (syncMsg ?? ''))));
                 }
                 if (ctx.mounted) Navigator.pop(ctx);
               },
@@ -1181,7 +1181,7 @@ _statEditor('ТРЕБОВАНИЯ — какой герой может наде�
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text('Отправлено: $ok, ошибок: $failed. $lastErr'
-              + (syncMsg == null ? '' : ' ' + syncMsg!))));
+              + (syncMsg == null ? '' : ' ' + syncMsg)))),
     }
   }
 
