@@ -44,9 +44,7 @@ Analyzing Aventoria-...
    info • Don't use 'BuildContext's across async gaps • flutter/lib/screens/admin_screen.dart:1137:29 • use_build_context_synchronously
    info • Use interpolation to compose strings and values • flutter/lib/screens/admin_screen.dart:1141:15 • prefer_interpolation_to_compose_strings
    info • Use interpolation to compose strings and values • flutter/lib/screens/admin_screen.dart:1183:25 • prefer_interpolation_to_compose_strings
-  error • Expected to find ';' • flutter/lib/screens/admin_screen.dart:1184:55 • expected_token
-  error • Expected an identifier • flutter/lib/screens/admin_screen.dart:1184:56 • missing_identifier
-  error • Unexpected text ',' • flutter/lib/screens/admin_screen.dart:1184:56 • unexpected_token
+  error • Expected to find ')' • flutter/lib/screens/admin_screen.dart:1184:55 • expected_token
    info • Unnecessary braces in a string interpolation • flutter/lib/screens/admin_screen.dart:1210:43 • unnecessary_brace_in_string_interps
    info • Use a function declaration rather than a variable assignment to bind a function to a name • flutter/lib/screens/admin_screen.dart:1414:11 • prefer_function_declarations_over_variables
    info • Don't use 'BuildContext's across async gaps • flutter/lib/screens/admin_screen.dart:1712:40 • use_build_context_synchronously
@@ -106,5 +104,5 @@ Analyzing Aventoria-...
    info • Unnecessary braces in a string interpolation • flutter/lib/widgets/player_profile_view.dart:178:34 • unnecessary_brace_in_string_interps
    info • Use 'const' with the constructor to improve performance • flutter/lib/widgets/tutorial_overlay.dart:26:5 • prefer_const_constructors
 
-105 issues found. (ran in 0.9s)
+103 issues found. (ran in 1.4s)
 Test directory "test" not found.
