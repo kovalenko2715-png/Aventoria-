@@ -1181,7 +1181,7 @@ _statEditor('ТРЕБОВАНИЯ — какой герой может наде�
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text('Отправлено: $ok, ошибок: $failed. $lastErr'
-              + (syncMsg == null ? '' : ' $syncMsg')))),
+              + (syncMsg == null ? '' : ' $syncMsg')));
     }
   }
 
