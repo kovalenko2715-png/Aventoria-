@@ -1,3 +1,4 @@
+successfully downloaded text file (SHA: 87a0d85904a0527500f7a01f2a51f41b816e4cd3)
 
 
 
@@ -43,6 +44,21 @@ jobs:
       - name: Test
         run: flutter test
         working-directory: flutter
+
+      - name: Save analyze log to repo (debug)
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (flutter analyze --no-fatal-infos; flutter test) > /tmp/an.txt 2>&1 || true
+          git config user.name "ci-bot"
+          git config user.email "ci-bot@users.noreply.github.com"
+          git fetch origin ${{ github.ref_name }} --depth=1
+          git reset --hard origin/${{ github.ref_name }}
+          cp /tmp/an.txt flutter/build_error.txt
+          git add flutter/build_error.txt
+          git commit -m "ci: analyze log [skip ci]" || true
+          git push origin HEAD:${{ github.ref_name }} || true
 
       - name: Generate launcher icons
         run: dart run flutter_launcher_icons || echo "app_icon.png not uploaded yet, skip"
