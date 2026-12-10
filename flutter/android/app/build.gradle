@@ -33,22 +33,26 @@ android {
 
     signingConfigs {
         release {
-            storeFile = file("keystore.p12")
-            storeType = "PKCS12"
-            storePassword = "aventoria_signing_2026"
-            keyAlias = "aventoria"
-            keyPassword = "aventoria_signing_2026"
+            // Если keystore.p12 нет в репозитории — release собирается с debug-подписью.
+            def ks = file("keystore.p12")
+            if (ks.exists()) {
+                storeFile = ks
+                storeType = "PKCS12"
+                storePassword = "aventoria_signing_2026"
+                keyAlias = "aventoria"
+                keyPassword = "aventoria_signing_2026"
+            }
         }
     }
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.release
+            signingConfig = file("keystore.p12").exists() ? signingConfigs.release : signingConfigs.debug
             minifyEnabled = false
             shrinkResources = false
         }
         debug {
-            signingConfig = signingConfigs.release
+            signingConfig = signingConfigs.debug
         }
     }
 }
