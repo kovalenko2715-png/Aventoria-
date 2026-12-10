@@ -1,0 +1,110 @@
+Analyzing Aventoria-...                                         
+
+   info • Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check • flutter/lib/main.dart:165:7 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check • flutter/lib/main.dart:261:30 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:285:11 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:318:9 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:354:9 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:445:11 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:472:41 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:473:20 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check • flutter/lib/main.dart:507:30 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check • flutter/lib/main.dart:508:30 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check • flutter/lib/main.dart:534:9 • use_build_context_synchronously
+   info • Use 'const' with the constructor to improve performance • flutter/lib/main.dart:565:26 • prefer_const_constructors
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:590:9 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:621:9 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:669:26 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:670:24 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:675:13 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:715:22 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:716:20 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check • flutter/lib/main.dart:723:9 • use_build_context_synchronously
+   info • Use 'const' with the constructor to improve performance • flutter/lib/main.dart:861:11 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • flutter/lib/main.dart:862:20 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • flutter/lib/main.dart:863:24 • prefer_const_constructors
+   info • Use interpolation to compose strings and values • flutter/lib/screens/admin_screen.dart:334:37 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values • flutter/lib/screens/admin_screen.dart:335:36 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values • flutter/lib/screens/admin_screen.dart:337:35 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values • flutter/lib/screens/admin_screen.dart:341:31 • prefer_interpolation_to_compose_strings
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/screens/admin_screen.dart:379:40 • use_build_context_synchronously
+   info • Use interpolation to compose strings and values • flutter/lib/screens/admin_screen.dart:456:34 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values • flutter/lib/screens/admin_screen.dart:473:19 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values • flutter/lib/screens/admin_screen.dart:474:37 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values • flutter/lib/screens/admin_screen.dart:494:17 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values • flutter/lib/screens/admin_screen.dart:529:50 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values • flutter/lib/screens/admin_screen.dart:532:13 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values • flutter/lib/screens/admin_screen.dart:533:13 • prefer_interpolation_to_compose_strings
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/screens/admin_screen.dart:674:40 • use_build_context_synchronously
+   info • Use interpolation to compose strings and values • flutter/lib/screens/admin_screen.dart:689:46 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values • flutter/lib/screens/admin_screen.dart:694:60 • prefer_interpolation_to_compose_strings
+   info • Use 'const' with the constructor to improve performance • flutter/lib/screens/admin_screen.dart:894:34 • prefer_const_constructors
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/screens/admin_screen.dart:1074:30 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/screens/admin_screen.dart:1128:28 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/screens/admin_screen.dart:1137:29 • use_build_context_synchronously
+   info • Use interpolation to compose strings and values • flutter/lib/screens/admin_screen.dart:1141:15 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values • flutter/lib/screens/admin_screen.dart:1183:25 • prefer_interpolation_to_compose_strings
+  error • Expected to find ';' • flutter/lib/screens/admin_screen.dart:1184:55 • expected_token
+  error • Expected an identifier • flutter/lib/screens/admin_screen.dart:1184:56 • missing_identifier
+  error • Unexpected text ',' • flutter/lib/screens/admin_screen.dart:1184:56 • unexpected_token
+   info • Unnecessary braces in a string interpolation • flutter/lib/screens/admin_screen.dart:1210:43 • unnecessary_brace_in_string_interps
+   info • Use a function declaration rather than a variable assignment to bind a function to a name • flutter/lib/screens/admin_screen.dart:1414:11 • prefer_function_declarations_over_variables
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/screens/admin_screen.dart:1712:40 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/screens/admin_screen.dart:1764:40 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/screens/admin_screen.dart:1809:7 • use_build_context_synchronously
+   info • Use interpolation to compose strings and values • flutter/lib/screens/admin_screen.dart:1812:21 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values • flutter/lib/screens/admin_screen.dart:1827:34 • prefer_interpolation_to_compose_strings
+   info • Use 'const' with the constructor to improve performance • flutter/lib/screens/battle_screen.dart:260:11 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • flutter/lib/screens/battle_screen.dart:262:20 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • flutter/lib/screens/battle_screen.dart:263:24 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • flutter/lib/screens/battle_screen.dart:577:11 • prefer_const_constructors
+   info • Statements in an if should be enclosed in a block • flutter/lib/screens/chat_screen.dart:64:14 • curly_braces_in_flow_control_structures
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/screens/chat_screen.dart:124:28 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/screens/chat_screen.dart:139:28 • use_build_context_synchronously
+   info • Use interpolation to compose strings and values • flutter/lib/screens/guild_screen.dart:211:41 • prefer_interpolation_to_compose_strings
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/screens/main_screen.dart:257:34 • use_build_context_synchronously
+   info • Use 'const' with the constructor to improve performance • flutter/lib/screens/main_screen.dart:665:13 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • flutter/lib/screens/main_screen.dart:695:13 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • flutter/lib/screens/map_screen.dart:281:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • flutter/lib/screens/map_screen.dart:282:28 • prefer_const_constructors
+   info • Use interpolation to compose strings and values • flutter/lib/screens/players_admin_screen.dart:34:21 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values • flutter/lib/screens/players_admin_screen.dart:64:36 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values • flutter/lib/screens/players_admin_screen.dart:75:23 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values • flutter/lib/screens/players_admin_screen.dart:92:21 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values • flutter/lib/screens/players_admin_screen.dart:161:24 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values • flutter/lib/screens/players_admin_screen.dart:168:27 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values • flutter/lib/screens/players_admin_screen.dart:233:23 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values • flutter/lib/screens/players_admin_screen.dart:259:43 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values • flutter/lib/screens/players_admin_screen.dart:301:33 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values • flutter/lib/screens/players_admin_screen.dart:311:38 • prefer_interpolation_to_compose_strings
+   info • Use 'const' with the constructor to improve performance • flutter/lib/screens/pvp_battle_screen.dart:445:17 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • flutter/lib/screens/pvp_battle_screen.dart:447:26 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • flutter/lib/screens/pvp_battle_screen.dart:448:30 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • flutter/lib/screens/pvp_battle_screen.dart:508:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • flutter/lib/screens/settings_screen.dart:122:38 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • flutter/lib/screens/settings_screen.dart:124:18 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • flutter/lib/screens/settings_screen.dart:126:20 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • flutter/lib/screens/settings_screen.dart:128:22 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • flutter/lib/screens/settings_screen.dart:172:22 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • flutter/lib/screens/settings_screen.dart:173:27 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • flutter/lib/screens/settings_screen.dart:188:22 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • flutter/lib/screens/settings_screen.dart:189:27 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • flutter/lib/screens/settings_screen.dart:320:22 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • flutter/lib/screens/settings_screen.dart:321:27 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • flutter/lib/screens/settings_screen.dart:339:22 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • flutter/lib/screens/settings_screen.dart:340:27 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • flutter/lib/screens/settings_screen.dart:384:22 • prefer_const_constructors
+   info • Use 'const' literals as arguments to constructors of '@immutable' classes • flutter/lib/screens/settings_screen.dart:385:27 • prefer_const_literals_to_create_immutables
+   info • Use 'const' with the constructor to improve performance • flutter/lib/screens/world_boss_battle_screen.dart:480:19 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • flutter/lib/screens/world_boss_battle_screen.dart:536:21 • prefer_const_constructors
+   info • Use the null-aware operator '?.' rather than an explicit 'null' comparison • flutter/lib/services/event_service.dart:190:12 • prefer_null_aware_operators
+   info • Use interpolation to compose strings and values • flutter/lib/services/github_publish_service.dart:122:23 • prefer_interpolation_to_compose_strings
+   info • Unnecessary cast • flutter/lib/services/items_catalog.dart:56:22 • unnecessary_cast
+   info • Use interpolation to compose strings and values • flutter/lib/services/player_repository.dart:215:19 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values • flutter/lib/services/player_repository.dart:230:25 • prefer_interpolation_to_compose_strings
+   info • Unnecessary 'const' keyword • flutter/lib/services/push_notify.dart:68:24 • unnecessary_const
+   info • Unnecessary braces in a string interpolation • flutter/lib/widgets/player_profile_view.dart:178:34 • unnecessary_brace_in_string_interps
+   info • Use 'const' with the constructor to improve performance • flutter/lib/widgets/tutorial_overlay.dart:26:5 • prefer_const_constructors
+
+105 issues found. (ran in 1.2s)
+Test directory "test" not found.
