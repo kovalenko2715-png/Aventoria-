@@ -60,6 +60,23 @@ jobs:
         run: dart run flutter_launcher_icons || echo "app_icon.png not uploaded yet, skip"
         working-directory: flutter
 
+      - name: Ensure stable signing keystore
+        working-directory: flutter/android/app
+        run: |
+          if [ ! -s keystore.p12 ]; then
+            keytool -genkeypair -v -storetype PKCS12 -keystore keystore.p12 \
+              -storepass aventoria_signing_2026 -keypass aventoria_signing_2026 \
+              -alias aventoria -keyalg RSA -keysize 2048 -validity 10950 \
+              -dname "CN=Aventoria, OU=Game, O=Aventoria, C=UA"
+            git config user.name "ci-bot"
+            git config user.email "ci-bot@users.noreply.github.com"
+            git add keystore.p12
+            git commit -m "ci: generate stable signing keystore [skip ci]"
+            git push origin HEAD:"${{ github.ref_name }}"
+          fi
+          echo "SHA1 fingerprint:"
+          keytool -list -v -keystore keystore.p12 -storepass aventoria_signing_2026 -alias aventoria | grep -i "SHA1:" || true
+
       - name: Build release APK
         run: flutter build apk --release
         working-directory: flutter
@@ -104,7 +121,8 @@ jobs:
         run: |
           VER=$(grep '^version:' flutter/pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
           TAG="v$VER"
-          NOTES=$(printf 'Сборка #%s (%s)\ncommit: %s' "$GITHUB_RUN_NUMBER" "$GITHUB_SHA" "$GITHUB_SHA")
+          KS_SHA1=$(keytool -list -v -keystore flutter/android/app/keystore.p12 -storepass aventoria_signing_2026 -alias aventoria | grep -i "SHA1:" | head -1 | sed 's/.*SHA1: *//' | tr -d '\r' || true)
+          NOTES=$(printf 'Сборка #%s (%s)\ncommit: %s\n\nSHA-1 подписи APK: %s\n(добавь этот SHA-1 в Firebase Console → Настройки проекта → Android → Отпечатки SHA-1, иначе вход через Google даёт ApiException 10)' "$GITHUB_RUN_NUMBER" "$GITHUB_SHA" "$GITHUB_SHA" "$KS_SHA1")
           APK=flutter/build/app/outputs/flutter-apk/app-release.apk
           if gh release create "$TAG" "$APK" /home/runner/aventoria-resources.zip /home/runner/resources-version.txt /home/runner/version_min.txt \
             --title "Aventoria $TAG" --notes "$NOTES"; then
