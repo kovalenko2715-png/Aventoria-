@@ -117,16 +117,6 @@ class _AventoriaAppState extends State<AventoriaApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    // Мгновенная реакция на вход/выход: экран входа сменяется игровым экраном сразу.
-    _authSub = FirebaseAuth.instance.authStateChanges().listen((u) {
-      if (!mounted) return;
-      if (u != _user) {
-        setState(() => _user = u);
-        if (u != null) {
-          AudioManager.instance.switchToGameMusic();
-        }
-      }
-    });
     _bootTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted && _stage == _BootStage.boot) {
         setState(() => _bootSeconds++);
@@ -220,6 +210,16 @@ class _AventoriaAppState extends State<AventoriaApp>
     try {
       _setLabel('Firebase...');
       await Firebase.initializeApp().timeout(const Duration(seconds: 20));
+      // Подписка строго ПОСЛЕ инициализации Firebase, иначе [core/no-app].
+      _authSub = FirebaseAuth.instance.authStateChanges().listen((u) {
+        if (!mounted) return;
+        if (u != _user) {
+          setState(() => _user = u);
+          if (u != null) {
+            AudioManager.instance.switchToGameMusic();
+          }
+        }
+      });
     } catch (e) {
       if (mounted) {
         setState(() {
