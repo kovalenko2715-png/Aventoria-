@@ -106,6 +106,7 @@ class _AventoriaAppState extends State<AventoriaApp>
   String _bootLabel = 'Firebase...';
   int _bootSeconds = 0;
   User? _user;
+  StreamSubscription<User?>? _authSub;
   Timer? _poll;
   Timer? _resPoll;
   Timer? _updPoll;
@@ -116,6 +117,16 @@ class _AventoriaAppState extends State<AventoriaApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // Мгновенная реакция на вход/выход: экран входа сменяется игровым экраном сразу.
+    _authSub = FirebaseAuth.instance.authStateChanges().listen((u) {
+      if (!mounted) return;
+      if (u != _user) {
+        setState(() => _user = u);
+        if (u != null) {
+          AudioManager.instance.switchToGameMusic();
+        }
+      }
+    });
     _bootTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted && _stage == _BootStage.boot) {
         setState(() => _bootSeconds++);
@@ -127,6 +138,7 @@ class _AventoriaAppState extends State<AventoriaApp>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _authSub?.cancel();
     _poll?.cancel();
     _resPoll?.cancel();
     _updPoll?.cancel();
