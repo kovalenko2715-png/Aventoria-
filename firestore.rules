@@ -1,0 +1,99 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isGameOwner() {
+      return signedIn() && request.auth.token.email == 'kovalenko2715@gmail.com';
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.auth.uid == uid;
+      allow update: if signedIn() && (request.auth.uid == uid || isGameOwner());
+      allow delete: if false;
+    }
+
+    match /admins/{uid} {
+      allow read: if signedIn();
+      allow write: if isGameOwner();
+    }
+
+    match /bans/{uid} {
+      allow read: if signedIn();
+      allow write: if isGameOwner();
+    }
+
+    match /income_log/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    match /reports/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn();
+      allow update, delete: if isGameOwner();
+    }
+
+    match /presence/{uid} {
+      allow read: if signedIn();
+      allow create, update, delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /guilds/{gid} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.leader_uid == request.auth.uid;
+      allow update, delete: if signedIn();
+    }
+
+    match /auction/{lotId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.seller_uid == request.auth.uid;
+      allow update: if false;
+      allow delete: if signedIn();
+    }
+
+    match /chat/{msgId} {
+      allow read: if signedIn();
+      allow create: if signedIn();
+      allow update: if false;
+      allow delete: if signedIn()
+        && resource.data.created_at is timestamp
+        && request.time - resource.data.created_at > duration.value(6, 'd');
+    }
+
+    match /nick_requests/{uid} {
+      allow read: if signedIn();
+      allow write: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /nicknames/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    match /settings/{docId} {
+      allow read: if signedIn();
+      allow write: if isGameOwner();
+    }
+
+    match /catalog/{docId} {
+      allow read: if signedIn();
+      allow write: if isGameOwner();
+    }
+
+    match /mail/{docId} {
+      allow read, create, update, delete: if signedIn();
+    }
+
+    match /pvp_battles/{docId} {
+      allow read, write: if signedIn();
+    }
+
+    match /boss_rooms/{docId} {
+      allow read, write: if signedIn();
+    }
+  }
+}
