@@ -80,12 +80,12 @@ class _DailyRewardScreenState extends State<DailyRewardScreen>
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(
-            '🎁 ' D+ '{_months[now.month - 1]} ' D+ '{now.year}',
+            '🎁 ${_months[now.month - 1]} ${now.year}',
             style: const TextStyle(
                 color: kGoldColor, fontSize: 16, fontWeight: FontWeight.bold),
           ),
           Text(
-            streak > 0 ? '🔥 Серия: ' D+ '{streak} дн.' : 'Начни серию!',
+            streak > 0 ? '🔥 Серия: ${streak} дн.' : 'Начни серию!',
             style: const TextStyle(color: Color(0xFFFF8080), fontSize: 12),
           ),
         ],
@@ -136,18 +136,18 @@ class _DailyRewardScreenState extends State<DailyRewardScreen>
             const SizedBox(height: 8),
             const Text('🎉', style: TextStyle(fontSize: 48)),
             const SizedBox(height: 8),
-            Text('День ' D+ '{r['day']} — награда:',
+            Text('День ' + (r['day'] ?? '').toString() + ' — награда:',
                 style: const TextStyle(
                     color: Color(0xFFE5E5E5), fontSize: 14)),
             Text(
-              '+' D+ '{r['gold']} 💰' D+ '{runeGot > 0 ? '  +' D+ '{runeGot} 🔮' : ''}',
+              '+' + (r['gold'] ?? 0).toString() + ' 💰' + (runeGot > 0 ? '  +' + runeGot.toString() + ' 🔮' : ''),
               style: const TextStyle(
                   color: kGoldColor,
                   fontSize: 22,
                   fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 6),
-            Text('🔥 Серия входов: ' D+ '{r['streak']} дн.',
+            Text('🔥 Серия входов: ' + (r['streak'] ?? '').toString() + ' дн.',
                 style: const TextStyle(
                     color: Color(0xFFFF8080), fontSize: 13)),
             const SizedBox(height: 10),
@@ -200,7 +200,7 @@ class _DailyRewardScreenState extends State<DailyRewardScreen>
                                 strokeWidth: 2, color: kGoldColor))
                         : Text(
                             canClaim
-                                ? 'ЗАБРАТЬ: ' D+ '{_rewardLabel(nextDay)}'
+                                ? 'ЗАБРАТЬ: ' + _rewardLabel(nextDay)
                                 : '✅ ЗАБРАНО — ПРИХОДИ ЗАВТРА',
                             style: TextStyle(
                                 color: canClaim
