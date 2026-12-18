@@ -1,28 +1,28 @@
 Analyzing Aventoria-...                                         
 
-   info • Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check • flutter/lib/main.dart:165:7 • use_build_context_synchronously
-   info • Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check • flutter/lib/main.dart:261:30 • use_build_context_synchronously
-   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:285:11 • use_build_context_synchronously
-   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:318:9 • use_build_context_synchronously
-   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:354:9 • use_build_context_synchronously
-   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:445:11 • use_build_context_synchronously
-   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:472:41 • use_build_context_synchronously
-   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:473:20 • use_build_context_synchronously
-   info • Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check • flutter/lib/main.dart:507:30 • use_build_context_synchronously
-   info • Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check • flutter/lib/main.dart:508:30 • use_build_context_synchronously
-   info • Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check • flutter/lib/main.dart:534:9 • use_build_context_synchronously
-   info • Use 'const' with the constructor to improve performance • flutter/lib/main.dart:565:26 • prefer_const_constructors
-   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:590:9 • use_build_context_synchronously
-   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:621:9 • use_build_context_synchronously
-   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:669:26 • use_build_context_synchronously
-   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:670:24 • use_build_context_synchronously
-   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:675:13 • use_build_context_synchronously
-   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:715:22 • use_build_context_synchronously
-   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:716:20 • use_build_context_synchronously
-   info • Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check • flutter/lib/main.dart:723:9 • use_build_context_synchronously
-   info • Use 'const' with the constructor to improve performance • flutter/lib/main.dart:861:11 • prefer_const_constructors
-   info • Use 'const' with the constructor to improve performance • flutter/lib/main.dart:862:20 • prefer_const_constructors
-   info • Use 'const' with the constructor to improve performance • flutter/lib/main.dart:863:24 • prefer_const_constructors
+   info • Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check • flutter/lib/main.dart:167:7 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check • flutter/lib/main.dart:273:30 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:297:11 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:330:9 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:366:9 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:457:11 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:484:41 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:485:20 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check • flutter/lib/main.dart:519:30 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check • flutter/lib/main.dart:520:30 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check • flutter/lib/main.dart:546:9 • use_build_context_synchronously
+   info • Use 'const' with the constructor to improve performance • flutter/lib/main.dart:577:26 • prefer_const_constructors
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:602:9 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:633:9 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:681:26 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:682:24 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:687:13 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:727:22 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps • flutter/lib/main.dart:728:20 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check • flutter/lib/main.dart:735:9 • use_build_context_synchronously
+   info • Use 'const' with the constructor to improve performance • flutter/lib/main.dart:873:11 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • flutter/lib/main.dart:874:20 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance • flutter/lib/main.dart:875:24 • prefer_const_constructors
    info • Use interpolation to compose strings and values • flutter/lib/screens/admin_screen.dart:334:37 • prefer_interpolation_to_compose_strings
    info • Use interpolation to compose strings and values • flutter/lib/screens/admin_screen.dart:335:36 • prefer_interpolation_to_compose_strings
    info • Use interpolation to compose strings and values • flutter/lib/screens/admin_screen.dart:337:35 • prefer_interpolation_to_compose_strings
@@ -44,9 +44,6 @@ Analyzing Aventoria-...
    info • Don't use 'BuildContext's across async gaps • flutter/lib/screens/admin_screen.dart:1137:29 • use_build_context_synchronously
    info • Use interpolation to compose strings and values • flutter/lib/screens/admin_screen.dart:1141:15 • prefer_interpolation_to_compose_strings
    info • Use interpolation to compose strings and values • flutter/lib/screens/admin_screen.dart:1183:25 • prefer_interpolation_to_compose_strings
-  error • Expected to find ';' • flutter/lib/screens/admin_screen.dart:1184:55 • expected_token
-  error • Expected an identifier • flutter/lib/screens/admin_screen.dart:1184:56 • missing_identifier
-  error • Unexpected text ',' • flutter/lib/screens/admin_screen.dart:1184:56 • unexpected_token
    info • Unnecessary braces in a string interpolation • flutter/lib/screens/admin_screen.dart:1210:43 • unnecessary_brace_in_string_interps
    info • Use a function declaration rather than a variable assignment to bind a function to a name • flutter/lib/screens/admin_screen.dart:1414:11 • prefer_function_declarations_over_variables
    info • Don't use 'BuildContext's across async gaps • flutter/lib/screens/admin_screen.dart:1712:40 • use_build_context_synchronously
@@ -61,6 +58,44 @@ Analyzing Aventoria-...
    info • Statements in an if should be enclosed in a block • flutter/lib/screens/chat_screen.dart:64:14 • curly_braces_in_flow_control_structures
    info • Don't use 'BuildContext's across async gaps • flutter/lib/screens/chat_screen.dart:124:28 • use_build_context_synchronously
    info • Don't use 'BuildContext's across async gaps • flutter/lib/screens/chat_screen.dart:139:28 • use_build_context_synchronously
+warning • The value of the field '_months' isn't used • flutter/lib/screens/daily_reward_screen.dart:27:16 • unused_field
+  error • Expected to find ',' • flutter/lib/screens/daily_reward_screen.dart:83:19 • expected_token
+  error • Too many positional arguments: 1 expected, but 3 found • flutter/lib/screens/daily_reward_screen.dart:83:19 • extra_positional_arguments_could_be_named
+  error • Undefined name 'D' • flutter/lib/screens/daily_reward_screen.dart:83:19 • undefined_identifier
+  error • Expected to find ',' • flutter/lib/screens/daily_reward_screen.dart:83:50 • expected_token
+  error • Undefined name 'D' • flutter/lib/screens/daily_reward_screen.dart:83:50 • undefined_identifier
+  error • Expected to find ':' • flutter/lib/screens/daily_reward_screen.dart:88:39 • expected_token
+  error • Undefined name 'D' • flutter/lib/screens/daily_reward_screen.dart:88:39 • undefined_identifier
+  error • Expected to find ')' • flutter/lib/screens/daily_reward_screen.dart:88:57 • expected_token
+  error • Expected to find ',' • flutter/lib/screens/daily_reward_screen.dart:139:26 • expected_token
+  error • Too many positional arguments: 1 expected, but 4 found • flutter/lib/screens/daily_reward_screen.dart:139:26 • extra_positional_arguments_could_be_named
+  error • Undefined name 'D' • flutter/lib/screens/daily_reward_screen.dart:139:26 • undefined_identifier
+  error • Expected to find ',' • flutter/lib/screens/daily_reward_screen.dart:139:34 • expected_token
+  error • Undefined name 'day' • flutter/lib/screens/daily_reward_screen.dart:139:34 • undefined_identifier
+  error • Expected to find ',' • flutter/lib/screens/daily_reward_screen.dart:139:37 • expected_token
+  error • Expected to find ',' • flutter/lib/screens/daily_reward_screen.dart:143:19 • expected_token
+  error • Too many positional arguments: 1 expected, but 8 found • flutter/lib/screens/daily_reward_screen.dart:143:19 • extra_positional_arguments_could_be_named
+  error • Undefined name 'D' • flutter/lib/screens/daily_reward_screen.dart:143:19 • undefined_identifier
+  error • Expected to find ',' • flutter/lib/screens/daily_reward_screen.dart:143:27 • expected_token
+  error • Undefined name 'gold' • flutter/lib/screens/daily_reward_screen.dart:143:27 • undefined_identifier
+  error • Expected to find ',' • flutter/lib/screens/daily_reward_screen.dart:143:31 • expected_token
+  error • Expected to find ',' • flutter/lib/screens/daily_reward_screen.dart:143:39 • expected_token
+  error • Undefined name 'D' • flutter/lib/screens/daily_reward_screen.dart:143:39 • undefined_identifier
+  error • Expected to find ',' • flutter/lib/screens/daily_reward_screen.dart:143:68 • expected_token
+  error • Expected to find ',' • flutter/lib/screens/daily_reward_screen.dart:143:78 • expected_token
+  error • Illegal character '55357' • flutter/lib/screens/daily_reward_screen.dart:143:78 • illegal_character
+  error • Undefined name '🔮' • flutter/lib/screens/daily_reward_screen.dart:143:78 • undefined_identifier
+  error • Illegal character '56622' • flutter/lib/screens/daily_reward_screen.dart:143:79 • illegal_character
+  error • Expected to find ',' • flutter/lib/screens/daily_reward_screen.dart:143:80 • expected_token
+  error • Expected to find ',' • flutter/lib/screens/daily_reward_screen.dart:150:38 • expected_token
+  error • Too many positional arguments: 1 expected, but 4 found • flutter/lib/screens/daily_reward_screen.dart:150:38 • extra_positional_arguments_could_be_named
+  error • Undefined name 'D' • flutter/lib/screens/daily_reward_screen.dart:150:38 • undefined_identifier
+  error • Expected to find ',' • flutter/lib/screens/daily_reward_screen.dart:150:46 • expected_token
+  error • Expected to find ',' • flutter/lib/screens/daily_reward_screen.dart:150:52 • expected_token
+  error • Expected to find ':' • flutter/lib/screens/daily_reward_screen.dart:203:47 • expected_token
+  error • Undefined name 'D' • flutter/lib/screens/daily_reward_screen.dart:203:47 • undefined_identifier
+  error • Expected to find ')' • flutter/lib/screens/daily_reward_screen.dart:204:33 • expected_token
+   info • Instances of 'Color' should be created using an 8-digit hexadecimal integer (such as '0xFFFFFFFF') • flutter/lib/screens/daily_reward_screen.dart:238:28 • use_full_hex_values_for_flutter_colors
    info • Use interpolation to compose strings and values • flutter/lib/screens/guild_screen.dart:211:41 • prefer_interpolation_to_compose_strings
    info • Don't use 'BuildContext's across async gaps • flutter/lib/screens/main_screen.dart:257:34 • use_build_context_synchronously
    info • Use 'const' with the constructor to improve performance • flutter/lib/screens/main_screen.dart:665:13 • prefer_const_constructors
@@ -106,5 +141,5 @@ Analyzing Aventoria-...
    info • Unnecessary braces in a string interpolation • flutter/lib/widgets/player_profile_view.dart:178:34 • unnecessary_brace_in_string_interps
    info • Use 'const' with the constructor to improve performance • flutter/lib/widgets/tutorial_overlay.dart:26:5 • prefer_const_constructors
 
-105 issues found. (ran in 1.2s)
+140 issues found. (ran in 2.2s)
 Test directory "test" not found.
