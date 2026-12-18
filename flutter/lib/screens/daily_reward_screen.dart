@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 
 import '../main.dart';
@@ -6,7 +5,8 @@ import '../services/daily_reward_service.dart';
 import '../services/player_repository.dart';
 import '../widgets/module_window.dart';
 
-/// Календарь ежедневных наград: 7-дневный цикл, серия входов.
+/// Компактный календарь наград на текущий месяц:
+/// название месяца, дни недели, маленькие плитки, сегодня подсвечен.
 class DailyRewardScreen extends StatefulWidget {
   const DailyRewardScreen({super.key});
 
@@ -22,6 +22,12 @@ class _DailyRewardScreenState extends State<DailyRewardScreen>
   )..repeat(reverse: true);
   bool _busy = false;
   Map? _result;
+
+  static const _weekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+  static const _months = [
+    'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
+    'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь',
+  ];
 
   @override
   void dispose() {
@@ -40,12 +46,22 @@ class _DailyRewardScreenState extends State<DailyRewardScreen>
         DailyRewardService.instance.applyLocal(data, res);
         PlayerRepository.instance.refreshUi();
       }
-      setState(() => _result = res);
+      setState(() {
+        _result = res;
+        _busy = false;
+      });
     } else {
       setState(() => _busy = false);
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(res.toString())));
     }
+  }
+
+  String _rewardLabel(int cycleDay) {
+    final r = DailyRewardService.rewards[cycleDay - 1];
+    final gold = r['gold'] ?? 0;
+    final rune = r['rune'] ?? 0;
+    return rune > 0 ? '$gold💰+$rune🔮' : '$gold💰';
   }
 
   @override
@@ -54,45 +70,97 @@ class _DailyRewardScreenState extends State<DailyRewardScreen>
     final canClaim = DailyRewardService.canClaim(player.data);
     final streak = DailyRewardService.streakOf(player.data);
     final nextDay = DailyRewardService.nextCycleDay(player.data);
-    final claimedToday = !canClaim && _result == null;
+    final now = DateTime.now();
+    final daysInMonth = DateTime(now.year, now.month + 1, 0).day;
+    final firstWeekday = DateTime(now.year, now.month, 1).weekday - 1; // 0 = Пн
+
+    final header = Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 2),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            '🎁 ' D+ '{_months[now.month - 1]} ' D+ '{now.year}',
+            style: const TextStyle(
+                color: kGoldColor, fontSize: 16, fontWeight: FontWeight.bold),
+          ),
+          Text(
+            streak > 0 ? '🔥 Серия: ' D+ '{streak} дн.' : 'Начни серию!',
+            style: const TextStyle(color: Color(0xFFFF8080), fontSize: 12),
+          ),
+        ],
+      ),
+    );
+
+    final weekdayRow = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      child: Row(
+        children: [
+          for (final w in _weekdays)
+            Expanded(
+              child: Center(
+                child: Text(w,
+                    style: const TextStyle(
+                        color: Colors.white38, fontSize: 9)),
+              ),
+            ),
+        ],
+      ),
+    );
+
+    final calendar = Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        child: GridView.count(
+          crossAxisCount: 7,
+          childAspectRatio: 1.0,
+          mainAxisSpacing: 4,
+          crossAxisSpacing: 4,
+          physics: const NeverScrollableScrollPhysics(),
+          children: [
+            for (var i = 0; i < firstWeekday; i++) const SizedBox(),
+            for (var d = 1; d <= daysInMonth; d++)
+              _dayTile(d, nextDay, streak, canClaim),
+          ],
+        ),
+      ),
+    );
 
     if (_result != null) {
       final r = _result!;
+      final runeGot = (r['rune'] as int? ?? 0);
       return ModuleWindow(
         title: '🎁 НАГРАДА ЗАБРАНА',
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Text('🎉', style: TextStyle(fontSize: 72)),
-            const SizedBox(height: 12),
-            Text('День ${r['day']} цикла — твоя награда:',
+            const SizedBox(height: 8),
+            const Text('🎉', style: TextStyle(fontSize: 48)),
+            const SizedBox(height: 8),
+            Text('День ' D+ '{r['day']} — награда:',
                 style: const TextStyle(
-                    color: Color(0xFFE5E5E5), fontSize: 16)),
+                    color: Color(0xFFE5E5E5), fontSize: 14)),
+            Text(
+              '+' D+ '{r['gold']} 💰' D+ '{runeGot > 0 ? '  +' D+ '{runeGot} 🔮' : ''}',
+              style: const TextStyle(
+                  color: kGoldColor,
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 6),
+            Text('🔥 Серия входов: ' D+ '{r['streak']} дн.',
+                style: const TextStyle(
+                    color: Color(0xFFFF8080), fontSize: 13)),
             const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if ((r['gold'] as int? ?? 0) > 0)
-                  Text('+${r['gold']} 💰   ',
-                      style: const TextStyle(
-                          color: kGoldColor,
-                          fontSize: 26,
-                          fontWeight: FontWeight.bold)),
-                if ((r['rune'] as int? ?? 0) > 0)
-                  Text('+${r['rune']} 🔮',
-                      style: const TextStyle(
-                          color: kRuneBlue,
-                          fontSize: 26,
-                          fontWeight: FontWeight.bold)),
-              ],
+            SizedBox(
+              width: 220,
+              height: 40,
+              child: OutlinedButton(
+                onPressed: () => Navigator.of(context).maybePop(),
+                child: const Text('ЗАКРЫТЬ',
+                    style: TextStyle(color: kGoldColor, fontSize: 13)),
+              ),
             ),
             const SizedBox(height: 10),
-            Text('🔥 Серия входов: ${r['streak']} дн.',
-                style: const TextStyle(color: Color(0xFFFF8080), fontSize: 15)),
-            const SizedBox(height: 24),
-            Text('Заходи завтра — за день ${(r['day'] as int) % 7 + 1} награда больше!',
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white38, fontSize: 12)),
           ],
         ),
       );
@@ -102,38 +170,19 @@ class _DailyRewardScreenState extends State<DailyRewardScreen>
       title: '🎁 ЕЖЕДНЕВНАЯ НАГРАДА',
       child: Column(
         children: [
+          header,
+          weekdayRow,
+          calendar,
           Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Text(
-              streak > 0
-                  ? '🔥 Серия входов: $streak дн.${claimedToday ? ' — награда забрана' : ''}'
-                  : 'Начни серию — награды растут каждый день!',
-              style: const TextStyle(color: kGoldColor, fontSize: 14),
-            ),
-          ),
-          Expanded(
-            child: GridView.count(
-              crossAxisCount: 4,
-              padding: const EdgeInsets.all(12),
-              mainAxisSpacing: 10,
-              crossAxisSpacing: 10,
-              childAspectRatio: 0.95,
-              children: [
-                for (var d = 1; d <= 7; d++) _dayTile(d, nextDay, claimedToday),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
             child: SizedBox(
               width: double.infinity,
-              height: 52,
+              height: 42,
               child: AnimatedBuilder(
                 animation: _pulse,
                 builder: (context, _) {
-                  final glow = canClaim
-                      ? 0.35 + 0.3 * _pulse.value
-                      : 0.15;
+                  final glow =
+                      canClaim ? 0.35 + 0.3 * _pulse.value : 0.15;
                   return OutlinedButton(
                     onPressed: canClaim && !_busy ? _claim : null,
                     style: OutlinedButton.styleFrom(
@@ -145,19 +194,19 @@ class _DailyRewardScreenState extends State<DailyRewardScreen>
                     ),
                     child: _busy
                         ? const SizedBox(
-                            width: 22,
-                            height: 22,
+                            width: 20,
+                            height: 20,
                             child: CircularProgressIndicator(
                                 strokeWidth: 2, color: kGoldColor))
                         : Text(
                             canClaim
-                                ? 'ЗАБРАТЬ НАГРАДУ ДНЯ $nextDay'
-                                : '✅ УЖЕ ЗАБРАНО — ПРИХОДИ ЗАВТРА',
+                                ? 'ЗАБРАТЬ: ' D+ '{_rewardLabel(nextDay)}'
+                                : '✅ ЗАБРАНО — ПРИХОДИ ЗАВТРА',
                             style: TextStyle(
                                 color: canClaim
                                     ? kGoldColor
                                     : Colors.white38,
-                                fontSize: 14,
+                                fontSize: 13,
                                 fontWeight: FontWeight.bold)),
                   );
                 },
@@ -169,55 +218,68 @@ class _DailyRewardScreenState extends State<DailyRewardScreen>
     );
   }
 
-  Widget _dayTile(int day, int nextDay, bool claimedToday) {
-    final reward = DailyRewardService.rewards[day - 1];
-    final isPast = day < nextDay || claimedToday;
-    final isToday = day == nextDay && !claimedToday;
-    final gold = reward['gold'] ?? 0;
-    final rune = reward['rune'] ?? 0;
-    final rewardText = rune > 0 ? '$gold💰 $rune🔮' : '$gold 💰';
+  Widget _dayTile(int day, int nextDay, int streak, bool canClaim) {
+    final now = DateTime.now();
+    final isToday = day == now.day;
+    // День цикла для этой даты.
+    final cycleDay = DailyRewardService.cycleDayForDate(
+        DateTime(now.year, now.month, day), nextDay);
+    // Засчитанные дни: окно серии до (и включая) сегодня.
+    final isClaimed = !canClaim
+        ? day <= now.day && day > now.day - (streak - 1)
+        : day < now.day && day > now.day - streak - 1;
+    final isChest = cycleDay == DailyRewardService.chestCycleDay;
+    final isNext = isToday && canClaim;
+
+    Color border = const Color(0x33FFD700);
+    if (isNext) {
+      border = kGoldColor;
+    } else if (isToday) {
+      border = const Color(0xFFFFD70088);
+    } else if (isClaimed) {
+      border = const Color(0x3380FF80);
+    }
+
     return Container(
       decoration: BoxDecoration(
         color: isToday
             ? const Color(0xFF3A2E14)
             : const Color(0xFF221D18),
-        border: Border.all(
-            color: isToday
-                ? kGoldColor
-                : isPast
-                    ? const Color(0x3380FF80)
-                    : const Color(0x33FFD700),
-            width: isToday ? 2 : 1),
-        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: border, width: isToday ? 2 : 1),
+        borderRadius: BorderRadius.circular(6),
       ),
-      padding: const EdgeInsets.all(4),
+      padding: const EdgeInsets.all(1),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Text(
-            isPast ? '✅' : (isToday ? '📌 День $day' : 'День $day'),
+            isClaimed && !isToday ? '✅' : '$day',
             style: TextStyle(
-                color: isToday
-                    ? kGoldColor
-                    : isPast
-                        ? const Color(0xFF80FF80)
-                        : Colors.white54,
-                fontSize: isToday ? 12 : 11,
-                fontWeight: FontWeight.bold),
+              color: isToday
+                  ? kGoldColor
+                  : isClaimed
+                      ? const Color(0xFF80FF80)
+                      : Colors.white54,
+              fontSize: 10,
+              fontWeight: isToday ? FontWeight.bold : FontWeight.normal,
+            ),
           ),
-          const SizedBox(height: 3),
-          Text(rewardText,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                  color: isToday
+          const SizedBox(height: 1),
+          Text(
+            isChest ? '🎁' : _rewardLabel(cycleDay),
+            style: TextStyle(
+              color: isChest
+                  ? const Color(0xFFFF8080)
+                  : isToday
                       ? kGoldColor
-                      : isPast
-                          ? Colors.white24
-                          : const Color(0xFFCCCCCC),
-                  fontSize: 11)),
+                      : const Color(0xFF999999),
+              fontSize: 8,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.clip,
+          ),
         ],
       ),
     );
   }
 }
-

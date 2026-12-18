@@ -1,12 +1,13 @@
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import 'player_repository.dart';
 
-/// Ежедневная награда: 7-дневный цикл, серия (streak) растёт, если
-/// заходить каждый день; пропуск сбрасывает серию на 1-й день.
+/// Ежедневная награда: цикл 7 дней (награды растут), серия входов.
+/// Календарь показываем на месяц, механика — циклическая.
 /// Хранится в документе игрока: daily_streak, daily_last_day, daily_total.
+/// Без транзакций: обычное чтение -> проверка -> запись
+/// (транзакции падали failed-precondition).
 class DailyRewardService {
   DailyRewardService._();
   static final DailyRewardService instance = DailyRewardService._();
@@ -21,6 +22,9 @@ class DailyRewardService {
     {'gold': 900, 'rune': 2},
     {'gold': 1500, 'rune': 3},
   ];
+
+  /// Особый день цикла: подарок.
+  static const int chestCycleDay = 7;
 
   static int dayNumberOf(DateTime now) {
     final day = DateTime(now.year, now.month, now.day);
@@ -64,44 +68,48 @@ class DailyRewardService {
     return ((streak - 1) % 7) + 1;
   }
 
-  /// Забрать награду. Возвращает карту с результатом или текст ошибки
-  /// (строка) — тип dynamic: либо Map, либо String.
+  /// День цикла для произвольной даты относительно «сегодня».
+  static int cycleDayForDate(DateTime date, int todayCycleDay) {
+    final today = DateTime.now();
+    final d = DateTime(date.year, date.month, date.day);
+    final t = DateTime(today.year, today.month, today.day);
+    final shift = d.difference(t).inDays;
+    return ((todayCycleDay - 1 + shift) % 7 + 7) % 7 + 1;
+  }
+
+  /// Забрать награду. Возвращает Map с результатом или строку с ошибкой.
   Future<dynamic> claim() async {
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid == null) return 'Нужно войти в аккаунт';
     final ref = FirebaseFirestore.instance.collection('users').doc(uid);
     try {
-      final result = await FirebaseFirestore.instance.runTransaction((tx) async {
-        final snap = await tx.get(ref);
-        final data = snap.data() ?? const {};
-        final today = dayNumberOf(await _serverNow());
-        final last = (data['daily_last_day'] as num?)?.toInt() ?? -100;
-        if (last == today) return 'Награда уже забрана сегодня';
-        final streak = streakOf(data) + 1;
-        final cycleDay = ((streak - 1) % 7) + 1;
-        final reward = rewards[cycleDay - 1];
-        final gold = reward['gold'] ?? 0;
-        final rune = reward['rune'] ?? 0;
-        tx.update(ref, {
-          'gold': FieldValue.increment(gold),
-          'rune': FieldValue.increment(rune),
-          'daily_streak': streak,
-          'daily_last_day': today,
-          'daily_total': ((data['daily_total'] as num?)?.toInt() ?? 0) + 1,
-        });
-        return {
-          'day': cycleDay,
-          'gold': gold,
-          'rune': rune,
-          'streak': streak,
-        };
+      final today = dayNumberOf(await _serverNow());
+      final snap = await ref.get();
+      final data = snap.data() ?? const {};
+      final last = (data['daily_last_day'] as num?)?.toInt() ?? -100;
+      if (last == today) return 'Награда уже забрана сегодня';
+      final streak = streakOf(data) + 1;
+      final cycleDay = ((streak - 1) % 7) + 1;
+      final reward = rewards[cycleDay - 1];
+      final gold = reward['gold'] ?? 0;
+      final rune = reward['rune'] ?? 0;
+      final curGold = (data['gold'] as num?)?.toInt() ?? 0;
+      final curRune = (data['rune'] as num?)?.toInt() ?? 0;
+      await ref.update({
+        'gold': curGold + gold,
+        'rune': curRune + rune,
+        'daily_streak': streak,
+        'daily_last_day': today,
+        'daily_total': ((data['daily_total'] as num?)?.toInt() ?? 0) + 1,
       });
-      if (result is Map) {
-        await PlayerRepository.logIncome(
-            (result['gold'] as num?)?.toInt() ?? 0,
-            'daily',
-            playerName: PlayerRepository.instance.name);
-      }
+      final result = {
+        'day': cycleDay,
+        'gold': gold,
+        'rune': rune,
+        'streak': streak,
+      };
+      await PlayerRepository.logIncome(
+          gold, 'daily', playerName: PlayerRepository.instance.name);
       return result;
     } catch (e) {
       return 'Ошибка: $e';
