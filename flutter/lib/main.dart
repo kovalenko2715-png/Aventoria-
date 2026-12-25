@@ -1,9 +1,11 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
@@ -210,6 +212,12 @@ class _AventoriaAppState extends State<AventoriaApp>
     try {
       _setLabel('Firebase...');
       await Firebase.initializeApp().timeout(const Duration(seconds: 20));
+      // Crashlytics: все падения уходят в Firebase Console.
+      FlutterError.onError = FirebaseCrashlytics.instance.recordFlutterFatalError;
+      PlatformDispatcher.instance.onError = (e, st) {
+        FirebaseCrashlytics.instance.recordError(e, st, fatal: true);
+        return true;
+      };
       // Подписка строго ПОСЛЕ инициализации Firebase, иначе [core/no-app].
       _authSub = FirebaseAuth.instance.authStateChanges().listen((u) {
         if (!mounted) return;
