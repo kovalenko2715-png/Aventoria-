@@ -7,6 +7,8 @@ import 'world_boss_service.dart';
 /// Локальные push-уведомления: планируем ближайшие окна пробуждения
 /// мировых боссов. Работают, даже если игра закрыта (планировщик системы).
 class PushNotify {
+  /// Идентификатор уведомления-напоминания о ежедневке.
+  static const int dailyReminderId = 777;
   PushNotify._();
   static final PushNotify instance = PushNotify._();
 
@@ -78,6 +80,36 @@ class PushNotify {
           );
         }
       }
+    } catch (_) {}
+  }
+
+  /// Напоминание о ежедневной награде: завтра в 12:00 по местному времени.
+  Future<void> scheduleDailyRewardReminder() async {
+    await init();
+    if (!_inited) return;
+    try {
+      final now = DateTime.now();
+      var target = DateTime(now.year, now.month, now.day, 12);
+      if (!target.isAfter(now)) target = target.add(const Duration(days: 1));
+      await _plugin.cancel(dailyReminderId);
+      await _plugin.zonedSchedule(
+        dailyReminderId,
+        '🎁 Ежедневная награда ждёт!',
+        'Заходи в Aventoria — забери золото и руны за сегодня!',
+        _tz(target.millisecondsSinceEpoch),
+        const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'daily_reward',
+            'Ежедневная награда',
+            channelDescription: 'Напоминания о ежедневной награде',
+            importance: Importance.defaultImportance,
+            priority: Priority.defaultPriority,
+          ),
+        ),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+      );
     } catch (_) {}
   }
 

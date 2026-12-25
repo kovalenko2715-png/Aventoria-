@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../main.dart';
 import '../services/daily_reward_service.dart';
 import '../services/player_repository.dart';
+import '../services/push_notify.dart';
 import '../widgets/module_window.dart';
 
 /// Компактный календарь наград на текущий месяц:
@@ -45,6 +46,8 @@ class _DailyRewardScreenState extends State<DailyRewardScreen>
       if (data != null) {
         DailyRewardService.instance.applyLocal(data, res);
         PlayerRepository.instance.refreshUi();
+        // Перепланируем напоминание на завтра.
+        PushNotify.instance.scheduleDailyRewardReminder();
       }
       setState(() {
         _result = res;

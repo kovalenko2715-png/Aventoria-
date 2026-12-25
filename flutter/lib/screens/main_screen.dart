@@ -265,6 +265,8 @@ class _MainScreenState extends State<MainScreen>
           '👋 ${_player.name} вошёл в игру. Добро пожаловать в Aventoria!');
       // Планируем push-уведомления о пробуждении боссов (работают и при закрытой игре).
       PushNotify.instance.scheduleBossWindows();
+      // Напоминание о ежедневной награде на завтра (после cancelAll боссов).
+      PushNotify.instance.scheduleDailyRewardReminder();
     }
     // Обучение при первом входе: предложение пройти/пропустить.
     // Календарь ежедневки НЕ открываем одновременно с ним — раньше
