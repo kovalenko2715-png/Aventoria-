@@ -31,7 +31,7 @@ class GithubPublishService {
   static final GithubPublishService instance = GithubPublishService._();
 
   static const repo = 'kovalenko2715-png/Aventoria-';
-  static const branch = 'vibe/flutter-port-a0bddf';
+  static const branch = 'main';
 
   String? _cachedToken;
 

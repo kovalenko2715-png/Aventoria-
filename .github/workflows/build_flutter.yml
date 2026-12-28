@@ -2,9 +2,14 @@ name: Build APK
 
 on:
   push:
-    branches: ["main", "vibe/flutter-port-a0bddf"]
+    branches: ["main"]
     paths:
-      - "flutter/**"
+      - "lib/**"
+      - "android/**"
+      - "test/**"
+      - "assets/**"
+      - "pubspec.yaml"
+      - "pubspec.lock"
       - ".github/workflows/build_flutter.yml"
   workflow_dispatch:
 
@@ -31,15 +36,12 @@ jobs:
 
       - name: Install dependencies
         run: flutter pub get
-        working-directory: flutter
 
       - name: Analyze
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
-        working-directory: flutter
 
       - name: Test
         run: flutter test
-        working-directory: flutter
 
       - name: Save analyze log to repo (debug)
         if: failure()
@@ -51,17 +53,16 @@ jobs:
           git config user.email "ci-bot@users.noreply.github.com"
           git fetch origin ${{ github.ref_name }} --depth=1
           git reset --hard origin/${{ github.ref_name }}
-          cp /tmp/an.txt flutter/build_error.txt
-          git add flutter/build_error.txt
+          cp /tmp/an.txt build_error.txt
+          git add build_error.txt
           git commit -m "ci: analyze log [skip ci]" || true
           git push origin HEAD:${{ github.ref_name }} || true
 
       - name: Generate launcher icons
         run: dart run flutter_launcher_icons || echo "app_icon.png not uploaded yet, skip"
-        working-directory: flutter
 
       - name: Ensure stable signing keystore
-        working-directory: flutter/android/app
+        working-directory: android/app
         run: |
           if [ ! -s keystore.p12 ]; then
             keytool -genkeypair -v -storetype PKCS12 -keystore keystore.p12 \
@@ -79,26 +80,24 @@ jobs:
 
       - name: Build release APK
         run: flutter build apk --release
-        working-directory: flutter
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: aventoria-apk
-          path: flutter/build/app/outputs/flutter-apk/app-release.apk
+          path: build/app/outputs/flutter-apk/app-release.apk
       - name: Build debug APK
         run: flutter build apk --debug
-        working-directory: flutter
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: aventoria-apk-debug
-          path: flutter/build/app/outputs/flutter-apk/app-debug.apk
+          path: build/app/outputs/flutter-apk/app-debug.apk
 
       - name: Pack game resources
         run: |
-          cd flutter/assets
+          cd assets
           zip -qr /home/runner/aventoria-resources.zip audio images
           RES_VER=$(unzip -pv /home/runner/aventoria-resources.zip | md5sum | cut -c1-10)
           printf 'res-%s' "$RES_VER" > /home/runner/resources-version.txt
@@ -113,23 +112,21 @@ jobs:
 
       - name: Pack Flutter source backup
         run: |
-          cd flutter
-          zip -qr /home/runner/aventoria-flutter-src.zip lib pubspec.yaml assets android/app/build.gradle android/app/google-services.json .github 2>/dev/null || \
-            zip -qr /home/runner/aventoria-flutter-src.zip lib pubspec.yaml assets
+          zip -qr /home/runner/aventoria-flutter-src.zip lib pubspec.yaml assets android/app/build.gradle android/app/google-services.json .github
           echo "src zip: $(du -h /home/runner/aventoria-flutter-src.zip | cut -f1)"
 
       - name: Prepare minimum version marker
         run: |
-          VER=$(grep '^version:' flutter/pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
+          VER=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
           echo "$VER" > /home/runner/version_min.txt
       - name: Publish release APK to GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VER=$(grep '^version:' flutter/pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
+          VER=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
           TAG="v$VER"
           NOTES=$(printf 'Сборка #%s (%s)\ncommit: %s' "$GITHUB_RUN_NUMBER" "$GITHUB_SHA" "$GITHUB_SHA")
-          APK=flutter/build/app/outputs/flutter-apk/app-release.apk
+          APK=build/app/outputs/flutter-apk/app-release.apk
           if gh release create "$TAG" "$APK" /home/runner/aventoria-flutter-src.zip /home/runner/aventoria-resources.zip /home/runner/resources-version.txt /home/runner/version_min.txt \
             --title "Aventoria $TAG" --notes "$NOTES"; then
             echo "Новый релиз $TAG"
@@ -140,7 +137,7 @@ jobs:
             gh release edit "$TAG" --notes "$CLEAN_BODY" || true
             OLD_COMMIT=$(gh release view "$TAG" --json body -q .body | grep -o 'commit: [0-9a-f]*' | head -1 | cut -d' ' -f2 || true)
             if [ -n "$OLD_COMMIT" ] && [ "$OLD_COMMIT" != "$GITHUB_SHA" ]; then
-              CODE_CHANGED=$(git diff --name-only "$OLD_COMMIT" "$GITHUB_SHA" -- flutter/lib flutter/android flutter/pubspec.yaml | wc -l)
+              CODE_CHANGED=$(git diff --name-only "$OLD_COMMIT" "$GITHUB_SHA" -- lib android pubspec.yaml | wc -l)
               if [ "$CODE_CHANGED" -gt 0 ]; then
                 BODY=$(gh release view "$TAG" --json body -q .body)
                 gh release edit "$TAG" --notes "$(printf '%s\n\n⚠️ ВНИМАНИЕ: в этой сборке изменился КОД игры, но версия в pubspec не поднята — игроки НЕ получат APK! Подними version: и пересобери.' "$BODY")"
@@ -179,6 +176,6 @@ jobs:
         if: steps.check.outputs.skip == 'false'
         run: |
           npm i -g firebase-tools
-          PROJECT_ID=$(grep -o '"project_id": "[^"]*' flutter/android/app/google-services.json | head -1 | cut -d'"' -f4)
+          PROJECT_ID=$(grep -o '"project_id": "[^"]*' android/app/google-services.json | head -1 | cut -d'"' -f4)
           echo "Деплоим в проект: $PROJECT_ID"
           firebase deploy --only functions --project "$PROJECT_ID" --non-interactive --force

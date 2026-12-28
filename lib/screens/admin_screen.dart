@@ -331,7 +331,7 @@ _statEditor('ТРЕБОВАНИЯ — какой герой может наде�
                       .compressImage(File(picked));
                   if (bytes != null) {
                     final imgErr = await GithubPublishService.instance
-                        .uploadFile('flutter/assets/images/items/' + id + '.png',
+                        .uploadFile('assets/images/items/' + id + '.png',
                             bytes, 'Aventoria: item image ' + id);
                     if (imgErr == null) {
                       iconValue = 'images/items/' + id + '.png';
@@ -419,12 +419,12 @@ _statEditor('ТРЕБОВАНИЯ — какой герой может наде�
 
   // ─── СИНХРОНИЗАЦИЯ ПРЕДМЕТОВ В game_data.dart (GITHUB) ───
 
-  /// Обновляет itemDb (+shopItems) в flutter/lib/data/game_data.dart в репо.
+  /// Обновляет itemDb (+shopItems) в lib/data/game_data.dart в репо.
   /// null = не отправлено (нет токена / нет изменений / ошибка).
   Future<String?> _syncGameData(List<Map<String, dynamic>> items) async {
     final gh = GithubPublishService.instance;
     if (!await gh.hasToken()) return null;
-    const path = 'flutter/lib/data/game_data.dart';
+    const path = 'lib/data/game_data.dart';
     try {
       final src = await gh.readText(path);
       var out = src;
@@ -1075,7 +1075,7 @@ _statEditor('ТРЕБОВАНИЯ — какой герой может наде�
             content: Text('Картинка ${d.id} не читается — предмет без неё')));
       } else {
         final err = await gh.uploadFile(
-            'flutter/assets/images/items/${d.id}.png',
+            'assets/images/items/${d.id}.png',
             bytes,
             'Aventoria: item image ${d.id}');
         if (err != null) {
