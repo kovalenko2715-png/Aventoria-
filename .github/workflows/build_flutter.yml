@@ -1,16 +1,8 @@
 name: Build APK
 
+# Резервная копия Flutter-проекта: автосборка идёт только в ветке vibe/flutter-port-a0bddf.
+# Здесь сборка — только вручную (workflow_dispatch), обычный push ничего не запускает.
 on:
-  push:
-    branches: ["main"]
-    paths:
-      - "lib/**"
-      - "android/**"
-      - "test/**"
-      - "assets/**"
-      - "pubspec.yaml"
-      - "pubspec.lock"
-      - ".github/workflows/build_flutter.yml"
   workflow_dispatch:
 
 permissions:
