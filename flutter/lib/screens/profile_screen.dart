@@ -13,14 +13,32 @@ class ProfileScreen extends StatelessWidget {
   String _buffStatusLine(Map<String, dynamic>? buffs, String key, String prefix) {
     final buff = buffs?[key] as Map<String, dynamic>?;
     if (buff == null) return '';
-    final name = buff['name'] ?? buff['type'] ?? '';
+    final name = buff['name'] ?? '';
     final expires = (buff['expires_at'] as num?)?.toInt() ?? 0;
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     final remaining = expires - now;
     if (remaining <= 0) return '';
     final m = remaining ~/ 60;
     final s = remaining % 60;
-    return '$name ($m:${s.toString().padLeft(2, '0')})';
+    // Что даёт бафф — отдельной подписью перед таймером.
+    // Ключи: покупка пишет buff_type/buff_value, старые документы — type/value.
+    final type = (buff['buff_type'] ?? buff['type'] ?? '').toString();
+    final value =
+        ((buff['buff_value'] ?? buff['value']) as num?)?.toInt() ?? 0;
+    String descOf(String tp) {
+      if (tp == 'attack' || tp == 'berserk') return '+$value% атаки';
+      if (tp == 'defense') return '+$value% защиты';
+      if (tp == 'max_hp') return '+$value HP';
+      if (tp == 'strength') return '+$value к атаке';
+      if (tp == 'crit_chance') return '+$value% крита';
+      if (tp == 'evasion') return '+$value% уклонения';
+      if (tp == 'exp') return '+$value% опыта';
+      if (tp == 'gold') return '+$value% золота';
+      return '';
+    }
+    final desc = descOf(type);
+    final effect = desc.isEmpty ? '' : ' ($desc)';
+    return '$name$effect ($m:${s.toString().padLeft(2, '0')})';
   }
 
   @override
@@ -79,12 +97,12 @@ class ProfileScreen extends StatelessWidget {
     final equipment =
         (data['equipment'] as Map<String, dynamic>?) ?? const {};
     final combat = CombatService.compute(stats: stats, equipment: equipment);
-    int finalAttack = (combat.attack * attackMult).toInt() +
-        (foodBuff != null &&
-                remaining(foodBuff) > 0 &&
-                buffType(foodBuff) == 'strength'
-            ? buffValue(foodBuff)
-            : 0);
+    final strengthFlat = (foodBuff != null &&
+            remaining(foodBuff) > 0 &&
+            buffType(foodBuff) == 'strength')
+        ? buffValue(foodBuff)
+        : 0;
+    int finalAttack = (combat.attack * attackMult).toInt() + strengthFlat;
     int finalDefense = (combat.defense * defenseMult).toInt();
     int finalHp = combat.maxHp + hpBonus;
     int finalMana = combat.maxMana;
@@ -93,6 +111,17 @@ class ProfileScreen extends StatelessWidget {
     int evasion = combat.evasion + evasionBonus;
     int magicFind = combat.magicFind;
     if (combat.dualWield) finalAttack = (finalAttack * 1.2).round();
+    // Прирост от баффов показываем отдельно: шмотка уже внутри базовых
+    // combat.*, баффы считаются поверх неё (проценты и плоские добавки).
+    // Для атаки дельта — до множителя двух оружий x1.2.
+    final attackBuffDelta =
+        (combat.attack * attackMult).toInt() + strengthFlat - combat.attack;
+    final defenseBuffDelta = finalDefense - combat.defense;
+    final hpBuffDelta = finalHp - combat.maxHp;
+    final critBuffDelta = critChance - combat.critChance;
+    final evasionBuffDelta = evasion - combat.evasion;
+    String withBuff(int total, int delta) =>
+        delta > 0 ? '$total (+$delta)' : '$total';
 
     String nick = player.name != 'Герой' ? player.name : '—';
 
@@ -174,16 +203,16 @@ class ProfileScreen extends StatelessWidget {
                     children: [
                       sectionTitle('ПАССИВНЫЕ'),
                       const SizedBox(height: 4),
-                      kv('⚔️ Атака:', '$finalAttack'),
-                      kv('🛡️ Защита:', '$finalDefense'),
+                      kv('⚔️ Атака:', withBuff(finalAttack, attackBuffDelta)),
+                      kv('🛡️ Защита:', withBuff(finalDefense, defenseBuffDelta)),
                       if (combat.dualWield)
                         kv('✌️ Два оружия:',
                             '2 удара в бою, атака +20%'),
-                      kv('❤️ HP:', '$finalHp/$finalHp'),
+                      kv('❤️ HP:', '${withBuff(finalHp, hpBuffDelta)}/$finalHp'),
                       kv('🧪 Мана:', '$finalMana/$finalMana'),
-                      kv('🎯 Шанс крита:', '$critChance%'),
+                      kv('🎯 Шанс крита:', '${withBuff(critChance, critBuffDelta)}%'),
                       kv('💥 Крит.урон:', '$critDamage%'),
-                      kv('🌀 Уклонение:', '$evasion%'),
+                      kv('🌀 Уклонение:', '${withBuff(evasion, evasionBuffDelta)}%'),
                       kv('✨ Маг.файнд:', '$magicFind%'),
                       const SizedBox(height: 10),
                       sectionTitle('СТИХИИ'),
