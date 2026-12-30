@@ -120,6 +120,8 @@ class ProfileScreen extends StatelessWidget {
     final hpBuffDelta = finalHp - combat.maxHp;
     final critBuffDelta = critChance - combat.critChance;
     final evasionBuffDelta = evasion - combat.evasion;
+    // Текущее HP с регеном вне боя (вверху и в пассивных — слева от максимума).
+    final currentHp = player.currentHp > finalHp ? finalHp : player.currentHp;
     String withBuff(int total, int delta) =>
         delta > 0 ? '$total (+$delta)' : '$total';
 
@@ -166,7 +168,7 @@ class ProfileScreen extends StatelessWidget {
                     children: [
                       kv('🎰 Уровень:', '${player.level}'),
                       const SizedBox(width: 14),
-                      kv('❤️ HP:', '$finalHp/$finalHp'),
+                      kv('❤️ HP:', '$currentHp/$finalHp'),
                       const SizedBox(width: 14),
                       kv('🧪 Мана:', '$finalMana/$finalMana'),
                     ],
@@ -190,6 +192,7 @@ class ProfileScreen extends StatelessWidget {
                         _StatPlusRow(
                           label: playerStatNames[k]!,
                           value: stat(k),
+                          bonus: CombatService.gearBonus(equipment, k),
                           statKey: k,
                           canSpend:
                               ((data['stat_points'] as num?)?.toInt() ?? 0) > 0,
@@ -208,7 +211,8 @@ class ProfileScreen extends StatelessWidget {
                       if (combat.dualWield)
                         kv('✌️ Два оружия:',
                             '2 удара в бою, атака +20%'),
-                      kv('❤️ HP:', '${withBuff(finalHp, hpBuffDelta)}/$finalHp'),
+                      kv('❤️ HP:',
+                          '$currentHp/${withBuff(finalHp, hpBuffDelta)}'),
                       kv('🧪 Мана:', '$finalMana/$finalMana'),
                       kv('🎯 Шанс крита:', '${withBuff(critChance, critBuffDelta)}%'),
                       kv('💥 Крит.урон:', '$critDamage%'),
@@ -288,12 +292,14 @@ class ProfileScreen extends StatelessWidget {
 class _StatPlusRow extends StatelessWidget {
   final String label;
   final int value;
+  final int bonus;
   final String statKey;
   final bool canSpend;
 
   const _StatPlusRow({
     required this.label,
     required this.value,
+    this.bonus = 0,
     required this.statKey,
     required this.canSpend,
   });
@@ -307,7 +313,7 @@ class _StatPlusRow extends StatelessWidget {
           Text('$label:',
               style: const TextStyle(color: Colors.white, fontSize: 13)),
           const SizedBox(width: 4),
-          Text('$value',
+          Text(bonus > 0 ? '$value (+$bonus)' : '$value',
               style: const TextStyle(color: kGoldColor, fontSize: 13)),
           const Spacer(),
           SizedBox(

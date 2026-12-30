@@ -1,3 +1,7 @@
+import 'dart:math';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 import 'items_catalog.dart';
 
 /// Итоговые боевые характеристики бойца: база от статов + бонусы надетого шмота.
@@ -131,8 +135,11 @@ class CombatService {
     required Map<String, dynamic> stats,
     Map<String, dynamic>? equipment,
   }) {
-    int s(String k) => (stats[k] as num?)?.toInt() ?? 0;
     final eq = equipment ?? const <String, dynamic>{};
+    // Эффективный стат = распредлённые очки + бонусы надетого шмота.
+    // Требования надеть предмет при этом проверяются по голым очкам (инвентарь).
+    int s(String k) =>
+        ((stats[k] as num?)?.toInt() ?? 0) + gearBonus(eq, k);
     final hasMain = hasItem(eq, 'weapon');
     final hasOff = hasItem(eq, 'weapon2');
     final mainTwoHanded = isTwoHanded(eq['weapon']);
@@ -174,6 +181,46 @@ class CombatService {
       });
     }
     return out;
+  }
+
+  /// Текущее HP по документу игрока: сохранённое hp + реген за прошедшее время.
+  /// База — полный запас за 30 минут; активный реген-бафф (гимн) удваивает
+  /// скорость на отрезке до своего истечения. nowMs — серверно-скорректированное
+  /// время вызывающего (см. PlayerRepository, смещение по _srv_ping).
+  static int previewCurrentHp(
+      Map<String, dynamic>? data, int maxHp, int nowMs) {
+    if (data == null || maxHp <= 0) return maxHp;
+    final stored = (data['hp'] as num?)?.toInt();
+    if (stored == null) return maxHp;
+    final at = data['hp_at'];
+    final fromMs = at is Timestamp ? at.millisecondsSinceEpoch : nowMs;
+    if (stored >= maxHp) return maxHp;
+    if (nowMs <= fromMs) return stored.clamp(0, maxHp);
+    var buffUntilMs = 0;
+    final rawBuffs = data['tavern_buffs'];
+    if (rawBuffs is Map) {
+      final song = rawBuffs['active_song_buff'];
+      if (song is Map) {
+        final tp = (song['buff_type'] ?? song['type'] ?? '').toString();
+        final exp = (song['expires_at'] as num?)?.toInt() ?? 0;
+        if (tp == 'regen') buffUntilMs = exp * 1000;
+      }
+    }
+    final basePerMs = maxHp / (30 * 60 * 1000);
+    var gain = 0.0;
+    final buffEnd = buffUntilMs > fromMs ? min(buffUntilMs, nowMs) : fromMs;
+    if (buffEnd > fromMs) gain += (buffEnd - fromMs) * basePerMs * 2;
+    if (nowMs > buffEnd) gain += (nowMs - buffEnd) * basePerMs;
+    return (stored + gain.round()).clamp(0, maxHp);
+  }
+
+  /// Боевой реген за ход от активных баффов (гимн восстановления).
+  static int tavernRegenPerRound(Map<String, dynamic>? data) {
+    var sum = 0;
+    for (final b in activeTavernBuffs(data)) {
+      if (b['type'] == 'regen') sum += (b['value'] as num?)?.toInt() ?? 0;
+    }
+    return sum;
   }
 
   /// Множитель наград от баффов таверны: exp -> опыт, gold -> золото.

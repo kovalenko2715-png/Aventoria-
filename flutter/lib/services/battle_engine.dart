@@ -204,6 +204,7 @@ String logStamp(DateTime t) =>
 class BattleEngine extends ChangeNotifier {
   final Fighter player;
   final MobDef mob;
+  final int regenPerRound;
   late final Fighter _enemy;
   final Random _rng;
   final bool dualWield;
@@ -227,6 +228,7 @@ class BattleEngine extends ChangeNotifier {
     required this.mob,
     Random? rng,
     this.dualWield = false,
+    this.regenPerRound = 0,
   }) : _rng = rng ?? Random() {
     _enemy = Fighter(
       name: mob.name,
@@ -369,6 +371,16 @@ class BattleEngine extends ChangeNotifier {
     if (!readyToStrike) return;
     round++;
     _log.add(BattleLogEntry('──── Раунд $round ────', BattleLogKind.info));
+
+    // Боевой реген (гимн): в начале хода игрок восстанавливает HP.
+    if (regenPerRound > 0 && player.isAlive && player.hp < player.maxHp) {
+      final healed = min(regenPerRound, player.maxHp - player.hp);
+      if (healed > 0) {
+        player.hp += healed;
+        _log.add(BattleLogEntry(
+            '💚 Регенерация: +$healed HP', BattleLogKind.info));
+      }
+    }
 
     // Моб выбирает свои зоны на этот раунд.
     _mobAttack = _enemyAttackChoice();

@@ -40,6 +40,11 @@ class _TavernScreenState extends State<TavernScreen>
       'buff_value': item['buff_value'],
       'expires_at': now + ((item['duration'] as num?)?.toInt() ?? 1800),
     };
+    // Реген-бафф: сначала фиксируем HP по старому темпу, чтобы ускорение
+    // не насчиталось задним числом за время до покупки.
+    if (song && item['buff_type']?.toString() == 'regen') {
+      await player.refreshHp();
+    }
     final buffs = {...(player.data?['tavern_buffs'] as Map<String, dynamic>? ?? const {})};
     buffs[song ? 'active_song_buff' : 'active_food_buff'] = buff;
     await player.replaceField('tavern_buffs', buffs);

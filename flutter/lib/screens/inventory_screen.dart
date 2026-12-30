@@ -33,6 +33,12 @@ const Color _bonusColor = Color(0xFF80FF80);
 const Map<String, String> _bonusNames = {
   'attack': 'Атака',
   'defense': 'Защита',
+  'strength': 'Сила',
+  'agility': 'Ловкость',
+  'intuition': 'Интуиция',
+  'endurance': 'Выносливость',
+  'wisdom': 'Мудрость',
+  'max_mana': 'Максимум маны',
   'hp_restore': 'Восстановление HP',
   'mana_restore': 'Восстановление маны',
   'max_hp': 'Максимум HP',
@@ -117,9 +123,13 @@ class InventoryScreen extends StatelessWidget {
     final player = PlayerRepository.instance;
     final inv = _inventoryWithout(player.inventory, index, 1);
     await player.replaceInventory(inv);
+    final bonuses = info['bonuses'] as Map<dynamic, dynamic>? ?? const {};
+    final heal = (bonuses['hp_restore'] as num?)?.toInt() ?? 0;
+    if (heal > 0) await player.healByHp(heal);
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Использовано: ${info['name']}')));
+          content: Text(
+              'Использовано: ${info['name']}${heal > 0 ? ' (+$heal HP)' : ''}')));
     }
   }
 

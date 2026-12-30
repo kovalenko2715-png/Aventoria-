@@ -34,10 +34,37 @@ class _BattleScreenState extends State<BattleScreen> {
     super.initState();
     _combat = _computeCombat();
     _engine = BattleEngine(
-        player: _makePlayerFighter(_combat), mob: widget.mob,
-        dualWield: _combat.dualWield);
+        player: _makePlayerFighter(_combat),
+        mob: widget.mob,
+        dualWield: _combat.dualWield,
+        regenPerRound:
+            CombatService.tavernRegenPerRound(
+                PlayerRepository.instance.data));
     _engine.addListener(_onEngineChanged);
     AudioManager.instance.startBattleMusic();
+    if (PlayerRepository.instance.currentHp <= 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Вы обессилены'),
+            content: const Text(
+                'HP закончилось. Подождите, пока оно восстановится, или выпейте зелье в инвентаре.'),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  Navigator.pop(context);
+                },
+                child: const Text('Понятно'),
+              ),
+            ],
+          ),
+        );
+      });
+    }
   }
 
   @override
@@ -59,7 +86,7 @@ class _BattleScreenState extends State<BattleScreen> {
   Fighter _makePlayerFighter(CombatStats combat) {
     final player = PlayerRepository.instance;
     final level = player.level;
-    return Fighter(
+    final fighter = Fighter(
       name: player.name,
       level: level,
       attack: combat.attack,
@@ -69,6 +96,10 @@ class _BattleScreenState extends State<BattleScreen> {
       critDamage: combat.critDamage,
       evasion: combat.evasion,
     );
+    // В бой выходим с текущим HP (реген вне боя), а не с полным.
+    final cur = player.currentHp;
+    fighter.hp = cur < combat.maxHp ? cur : combat.maxHp;
+    return fighter;
   }
 
   void _onEngineChanged() {
@@ -132,6 +163,9 @@ class _BattleScreenState extends State<BattleScreen> {
             CombatService.tavernRewardMultiplier(
                 PlayerRepository.instance.data, 'gold'))
         .round();
+    // Остаток HP после боя уходит в постоянное здоровье игрока
+    // (поражение — 0), дальше работает реген вне боя.
+    await PlayerRepository.instance.settleBattleHp(_engine.player.hp);
     final result = await PlayerRepository.instance
         .grantBattleRewards(gold: gold, exp: exp, victory: _engine.victory);
     await QuestState.instance.recordKillProgress(
@@ -203,7 +237,9 @@ class _BattleScreenState extends State<BattleScreen> {
                 _engine = BattleEngine(
                     player: _makePlayerFighter(combat),
                     mob: widget.mob,
-                    dualWield: combat.dualWield);
+                    dualWield: combat.dualWield,
+                    regenPerRound: CombatService.tavernRegenPerRound(
+                        PlayerRepository.instance.data));
                 _rewardsGranted = false;
               });
             },

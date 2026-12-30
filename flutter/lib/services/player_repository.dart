@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 
 import 'package:cloud_functions/cloud_functions.dart';
 
+import 'combat_service.dart';
 import 'event_service.dart';
 import 'items_catalog.dart';
 
@@ -123,6 +124,8 @@ class PlayerRepository extends ChangeNotifier {
         'quick_slots': <dynamic>[null, null, null, null],
         'guild_quest_points': 0,
         'personal_storage': <dynamic>[],
+        'hp': 200,
+        'hp_at': FieldValue.serverTimestamp(),
         'created_at': FieldValue.serverTimestamp(),
       };
       await ref.set(fresh);
@@ -133,6 +136,7 @@ class PlayerRepository extends ChangeNotifier {
     }
     _loaded = true;
     notifyListeners();
+    await refreshHp();
     await _bootstrapOwnerAdmin(user);
   }
 
@@ -247,6 +251,102 @@ class PlayerRepository extends ChangeNotifier {
 
   Map<String, dynamic> get statsMap =>
       (data?['stats'] as Map<String, dynamic>?) ?? const {};
+
+  // --- Постоянное HP и реген вне боя ---
+  // hp — текущее здоровье, hp_at — серверное время последнего пересчёта.
+  // Как в БК: в бой выходишь с тем, что есть; проиграл — выходишь с 0.
+
+  Duration _serverOffset = Duration.zero;
+  bool _offsetSynced = false;
+
+  Future<void> _syncServerOffset() async {
+    if (_offsetSynced) return;
+    _offsetSynced = true;
+    final id = uid;
+    if (id == null) return;
+    try {
+      final ref = FirebaseFirestore.instance.collection('users').doc(id);
+      final before = DateTime.now();
+      await ref.update({'_srv_ping': FieldValue.serverTimestamp()});
+      final snap = await ref.get();
+      final ts = snap.data()?['_srv_ping'];
+      if (ts is Timestamp) _serverOffset = ts.toDate().difference(before);
+    } catch (_) {}
+  }
+
+  DateTime _serverNow() => DateTime.now().add(_serverOffset);
+
+  /// Максимальное HP: статы + шмот + баффы таверны.
+  int get effectiveMaxHp {
+    final stats = data?['stats'] as Map<String, dynamic>? ?? const {};
+    final equipment = data?['equipment'] as Map<String, dynamic>? ?? const {};
+    return CombatService.compute(stats: stats, equipment: equipment)
+        .withTavernBuffs(CombatService.activeTavernBuffs(data))
+        .maxHp;
+  }
+
+  /// Текущее HP с учётом регена на сейчас (без записи в Firestore).
+  int get currentHp => CombatService.previewCurrentHp(
+      data, effectiveMaxHp, _serverNow().millisecondsSinceEpoch);
+
+  /// Дорегенить и записать hp/hp_at в документ (только если изменилось).
+  Future<void> refreshHp() async {
+    final id = uid;
+    if (id == null || _data == null) return;
+    await _syncServerOffset();
+    final hp = currentHp;
+    if ((_data!['hp'] as num?)?.toInt() == hp && _data!['hp_at'] != null) {
+      return;
+    }
+    try {
+      await FirebaseFirestore.instance.collection('users').doc(id).update({
+        'hp': hp,
+        'hp_at': FieldValue.serverTimestamp(),
+      });
+      applyData({
+        ..._data!,
+        'hp': hp,
+        'hp_at': Timestamp.fromDate(_serverNow()),
+      });
+    } catch (_) {}
+  }
+
+  /// Итог PvE-боя: сколько HP осталось после боя (поражение — 0).
+  Future<void> settleBattleHp(int hpAfter) async {
+    final id = uid;
+    if (id == null || _data == null) return;
+    final v = hpAfter.clamp(0, effectiveMaxHp);
+    try {
+      await FirebaseFirestore.instance.collection('users').doc(id).update({
+        'hp': v,
+        'hp_at': FieldValue.serverTimestamp(),
+      });
+      applyData({
+        ..._data!,
+        'hp': v,
+        'hp_at': Timestamp.fromDate(_serverNow()),
+      });
+    } catch (_) {}
+  }
+
+  /// Зелье вне боя: сначала дорегенить, потом прибавить и записать.
+  Future<void> healByHp(int amount) async {
+    final id = uid;
+    if (id == null || _data == null || amount <= 0) return;
+    await refreshHp();
+    final v = (currentHp + amount).clamp(0, effectiveMaxHp);
+    try {
+      await FirebaseFirestore.instance.collection('users').doc(id).update({
+        'hp': v,
+        'hp_at': FieldValue.serverTimestamp(),
+      });
+      applyData({
+        ..._data!,
+        'hp': v,
+        'hp_at': Timestamp.fromDate(_serverNow()),
+      });
+    } catch (_) {}
+  }
 
   Future<bool> spendCurrency({required int gold, required int rune}) async {
     final uid = FirebaseAuth.instance.currentUser?.uid;
