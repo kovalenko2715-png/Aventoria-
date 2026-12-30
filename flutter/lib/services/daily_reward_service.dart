@@ -6,8 +6,8 @@ import 'player_repository.dart';
 /// Ежедневная награда: цикл 7 дней (награды растут), серия входов.
 /// Календарь показываем на месяц, механика — циклическая.
 /// Хранится в документе игрока: daily_streak, daily_last_day, daily_total.
-/// Без транзакций: обычное чтение -> проверка -> запись
-/// (транзакции падали failed-precondition).
+/// Выдача — транзакцией: проверка «уже забрано сегодня» и начисление
+/// атомарно, двойное получение при двойном тапе невозможно.
 class DailyRewardService {
   DailyRewardService._();
   static final DailyRewardService instance = DailyRewardService._();
@@ -84,30 +84,38 @@ class DailyRewardService {
     final ref = FirebaseFirestore.instance.collection('users').doc(uid);
     try {
       final today = dayNumberOf(await _serverNow());
-      final snap = await ref.get();
-      final data = snap.data() ?? const {};
-      final last = (data['daily_last_day'] as num?)?.toInt() ?? -100;
-      if (last == today) return 'Награда уже забрана сегодня';
-      final streak = streakOf(data) + 1;
-      final cycleDay = ((streak - 1) % 7) + 1;
-      final reward = rewards[cycleDay - 1];
-      final gold = reward['gold'] ?? 0;
-      final rune = reward['rune'] ?? 0;
-      final curGold = (data['gold'] as num?)?.toInt() ?? 0;
-      final curRune = (data['rune'] as num?)?.toInt() ?? 0;
-      await ref.update({
-        'gold': curGold + gold,
-        'rune': curRune + rune,
-        'daily_streak': streak,
-        'daily_last_day': today,
-        'daily_total': ((data['daily_total'] as num?)?.toInt() ?? 0) + 1,
+      Map<String, dynamic>? rewardResult;
+      String? claimError;
+      await FirebaseFirestore.instance.runTransaction((tx) async {
+        final snap = await tx.get(ref);
+        final data = snap.data() ?? const {};
+        final last = (data['daily_last_day'] as num?)?.toInt() ?? -100;
+        if (last == today) {
+          claimError = 'Награда уже забрана сегодня';
+          return;
+        }
+        final streak = streakOf(data) + 1;
+        final cycleDay = ((streak - 1) % 7) + 1;
+        final reward = rewards[cycleDay - 1];
+        final gold = reward['gold'] ?? 0;
+        final rune = reward['rune'] ?? 0;
+        tx.update(ref, {
+          'gold': FieldValue.increment(gold),
+          'rune': FieldValue.increment(rune),
+          'daily_streak': streak,
+          'daily_last_day': today,
+          'daily_total': FieldValue.increment(1),
+        });
+        rewardResult = {
+          'day': cycleDay,
+          'gold': gold,
+          'rune': rune,
+          'streak': streak,
+        };
       });
-      final result = {
-        'day': cycleDay,
-        'gold': gold,
-        'rune': rune,
-        'streak': streak,
-      };
+      if (claimError != null) return claimError;
+      final result = rewardResult!;
+      final gold = result['gold'] as int;
       await PlayerRepository.logIncome(
           gold, 'daily', playerName: PlayerRepository.instance.name);
       return result;

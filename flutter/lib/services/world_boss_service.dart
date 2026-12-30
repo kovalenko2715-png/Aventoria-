@@ -152,7 +152,8 @@ class WorldBossService {
     final stats = player.data?['stats'] as Map<String, dynamic>? ?? const {};
     final equipment =
         (player.data?['equipment'] as Map<String, dynamic>?) ?? const {};
-    final c = CombatService.compute(stats: stats, equipment: equipment);
+    final c = CombatService.compute(stats: stats, equipment: equipment)
+        .withTavernBuffs(CombatService.activeTavernBuffs(player.data));
     return {
       'name': player.name,
       'level': player.level,

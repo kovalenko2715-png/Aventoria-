@@ -1,5 +1,6 @@
 // Данные перенесены 1:1 из оригинальных модулей Godot (modules/*.gd).
-// Тексты, цены, требования и бонусы не изменены.
+// Единый источник предметов — itemDb ниже; shopItems повторяет те же
+// цифры для магазина (админ-синк в админ-панели правит обе карты).
 
 final Map<String, dynamic> itemDb = {
   "health_potion": {
@@ -9,6 +10,9 @@ final Map<String, dynamic> itemDb = {
     "description": "Восстанавливает 50 HP.",
     "durability": -1,
     "price": 10,
+    "price_gold": 10,
+    "price_rune": 0,
+    "rarity": "обычный",
     "requirements": {},
     "bonuses": {"hp_restore": 50},
     "icon": "🧪"
@@ -20,21 +24,42 @@ final Map<String, dynamic> itemDb = {
     "level": 2,
     "description": "Обычный железный меч.",
     "durability": 100,
-    "price": 150,
+    "price": 100,
+    "price_gold": 100,
+    "price_rune": 0,
+    "rarity": "обычный",
     "requirements": {"strength": 5, "agility": 3},
-    "bonuses": {"attack": 12, "crit_chance": 2},
+    "bonuses": {"attack": 10, "crit_chance": 2},
     "icon": "⚔️"
   },
   "steel_sword": {
     "name": "Стальной меч",
     "type": "equipment",
     "slot": "weapon",
-    "level": 5,
+    "level": 4,
     "description": "Качественный стальной меч.",
     "durability": 120,
-    "price": 300,
-    "requirements": {"strength": 10, "agility": 7},
-    "bonuses": {"attack": 20, "crit_chance": 4},
+    "price": 250,
+    "price_gold": 250,
+    "price_rune": 0,
+    "rarity": "редкий",
+    "requirements": {"strength": 8, "agility": 5},
+    "bonuses": {"attack": 15, "crit_chance": 3},
+    "icon": "⚔️"
+  },
+  "elite_sword": {
+    "name": "Элитный меч",
+    "type": "equipment",
+    "slot": "weapon",
+    "level": 10,
+    "description": "Меч древних героев.",
+    "durability": 200,
+    "price": 100,
+    "price_gold": 0,
+    "price_rune": 100,
+    "rarity": "легендарный",
+    "requirements": {"strength": 25, "agility": 20},
+    "bonuses": {"attack": 50, "crit_chance": 10},
     "icon": "⚔️"
   },
   "leather_armor": {
@@ -45,6 +70,9 @@ final Map<String, dynamic> itemDb = {
     "description": "Лёгкая броня из кожи.",
     "durability": 80,
     "price": 80,
+    "price_gold": 80,
+    "price_rune": 0,
+    "rarity": "обычный",
     "requirements": {"endurance": 3},
     "bonuses": {"defense": 8, "evasion": 2},
     "icon": "🛡️"
@@ -208,60 +236,6 @@ final List<String> marketGreetings = [
   "Заходи, не стесняйся!",
   "Свежие товары только привезли!"
 ];
-
-final Map<String, dynamic> auctionItems = {
-  "health_potion": {
-    "name": "Зелье здоровья",
-    "type": "consumable",
-    "level": 1,
-    "description": "Восстанавливает 50 HP.",
-    "lore": "Обычное зелье, которое можно найти в любой лавке. Сварено по стандартному рецепту алхимиков.",
-    "durability": -1,
-    "price": 10,
-    "price_rune": 0,
-    "requirements": {},
-    "bonuses": {"hp_restore": 50}
-  },
-  "iron_sword": {
-    "name": "Железный меч",
-    "type": "equipment",
-    "slot": "weapon",
-    "level": 2,
-    "description": "Обычный железный меч.",
-    "lore": "Выкован местным кузнецом. Ничего особенного, но для новичка сойдёт. Говорят, такие мечи делают из руды, добытой в ближайших шахтах.",
-    "durability": 100,
-    "price": 150,
-    "price_rune": 0,
-    "requirements": {"strength": 5, "agility": 3},
-    "bonuses": {"attack": 12, "crit_chance": 2}
-  },
-  "steel_sword": {
-    "name": "Стальной меч",
-    "type": "equipment",
-    "slot": "weapon",
-    "level": 5,
-    "description": "Качественный стальной меч.",
-    "lore": "Выкован лучшим кузнецом города. Сталь закалена особым способом, что придаёт мечу небывалую прочность. Такие мечи часто берут с собой в опасные походы.",
-    "durability": 120,
-    "price": 300,
-    "price_rune": 0,
-    "requirements": {"strength": 10, "agility": 7},
-    "bonuses": {"attack": 20, "crit_chance": 4}
-  },
-  "leather_armor": {
-    "name": "Кожаная броня",
-    "type": "equipment",
-    "slot": "armor",
-    "level": 1,
-    "description": "Лёгкая броня из кожи.",
-    "lore": "Сшита из шкур диких животных. Обеспечивает неплохую защиту, не сковывая движений. Любимый выбор разбойников и следопытов.",
-    "durability": 80,
-    "price": 80,
-    "price_rune": 0,
-    "requirements": {"endurance": 3},
-    "bonuses": {"defense": 8, "evasion": 2}
-  }
-};
 
 final Map<String, dynamic> foodDb = {
   "hot_soup": {

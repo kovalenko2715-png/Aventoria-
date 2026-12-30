@@ -52,7 +52,8 @@ class _BattleScreenState extends State<BattleScreen> {
     final stats = player.data?['stats'] as Map<String, dynamic>? ?? const {};
     final equipment =
         (player.data?['equipment'] as Map<String, dynamic>?) ?? const {};
-    return CombatService.compute(stats: stats, equipment: equipment);
+    return CombatService.compute(stats: stats, equipment: equipment)
+        .withTavernBuffs(CombatService.activeTavernBuffs(player.data));
   }
 
   Fighter _makePlayerFighter(CombatStats combat) {
@@ -120,8 +121,17 @@ class _BattleScreenState extends State<BattleScreen> {
   }
 
   Future<void> _grantRewards() async {
-    final exp = _engine.victory ? _engine.expReward : (_engine.expReward ~/ 5);
-    final gold = _engine.victory ? _engine.goldReward : 0;
+    final expBase =
+        _engine.victory ? _engine.expReward : (_engine.expReward ~/ 5);
+    final goldBase = _engine.victory ? _engine.goldReward : 0;
+    final exp = (expBase *
+            CombatService.tavernRewardMultiplier(
+                PlayerRepository.instance.data, 'exp'))
+        .round();
+    final gold = (goldBase *
+            CombatService.tavernRewardMultiplier(
+                PlayerRepository.instance.data, 'gold'))
+        .round();
     final result = await PlayerRepository.instance
         .grantBattleRewards(gold: gold, exp: exp, victory: _engine.victory);
     await QuestState.instance.recordKillProgress(

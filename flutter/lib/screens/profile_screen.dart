@@ -43,31 +43,36 @@ class ProfileScreen extends StatelessWidget {
       final ex = (b?['expires_at'] as num?)?.toInt() ?? 0;
       return ex - DateTime.now().millisecondsSinceEpoch ~/ 1000;
     }
+    // Покупка в таверне пишет buff_type/buff_value, старые документы — type/value.
+    String buffType(Map<String, dynamic>? b) =>
+        (b?['buff_type'] ?? b?['type'] ?? '').toString();
+    int buffValue(Map<String, dynamic>? b) =>
+        ((b?['buff_value'] ?? b?['value']) as num?)?.toInt() ?? 0;
 
     if (foodBuff != null && remaining(foodBuff) > 0) {
-      switch ((foodBuff['type'] ?? '').toString()) {
+      switch (buffType(foodBuff)) {
         case 'strength':
           attackMult += 0;
           break;
         case 'max_hp':
-          hpBonus += (foodBuff['value'] as num?)?.toInt() ?? 0;
+          hpBonus += buffValue(foodBuff);
         case 'defense':
-          defenseMult += ((foodBuff['value'] as num?) ?? 0) / 100.0;
+          defenseMult += buffValue(foodBuff) / 100.0;
         case 'attack':
-          attackMult += ((foodBuff['value'] as num?) ?? 0) / 100.0;
+          attackMult += buffValue(foodBuff) / 100.0;
       }
     }
     if (songBuff != null && remaining(songBuff) > 0) {
-      switch ((songBuff['type'] ?? '').toString()) {
+      switch (buffType(songBuff)) {
         case 'attack':
         case 'berserk':
-          attackMult += ((songBuff['value'] as num?) ?? 0) / 100.0;
+          attackMult += buffValue(songBuff) / 100.0;
         case 'defense':
-          defenseMult += ((songBuff['value'] as num?) ?? 0) / 100.0;
+          defenseMult += buffValue(songBuff) / 100.0;
         case 'crit_chance':
-          critBonus += (songBuff['value'] as num?)?.toInt() ?? 0;
+          critBonus += buffValue(songBuff);
         case 'evasion':
-          evasionBonus += (songBuff['value'] as num?)?.toInt() ?? 0;
+          evasionBonus += buffValue(songBuff);
       }
     }
 
@@ -77,8 +82,8 @@ class ProfileScreen extends StatelessWidget {
     int finalAttack = (combat.attack * attackMult).toInt() +
         (foodBuff != null &&
                 remaining(foodBuff) > 0 &&
-                (foodBuff['type'] ?? '') == 'strength'
-            ? (foodBuff['value'] as num?)?.toInt() ?? 0
+                buffType(foodBuff) == 'strength'
+            ? buffValue(foodBuff)
             : 0);
     int finalDefense = (combat.defense * defenseMult).toInt();
     int finalHp = combat.maxHp + hpBonus;

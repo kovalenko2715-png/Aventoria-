@@ -195,7 +195,8 @@ class PvpService {
     final stats = player.data?['stats'] as Map<String, dynamic>? ?? const {};
     final equipment =
         (player.data?['equipment'] as Map<String, dynamic>?) ?? const {};
-    final c = CombatService.compute(stats: stats, equipment: equipment);
+    final c = CombatService.compute(stats: stats, equipment: equipment)
+        .withTavernBuffs(CombatService.activeTavernBuffs(player.data));
     return {
       'name': player.name,
       'level': player.level,
@@ -216,7 +217,8 @@ class PvpService {
   Map<String, dynamic> _combatFromUserDoc(Map<String, dynamic> user) {
     final stats = user['stats'] as Map<String, dynamic>? ?? const {};
     final equipment = (user['equipment'] as Map<String, dynamic>?) ?? const {};
-    final c = CombatService.compute(stats: stats, equipment: equipment);
+    final c = CombatService.compute(stats: stats, equipment: equipment)
+        .withTavernBuffs(CombatService.activeTavernBuffs(user));
     return {
       'name': ((user['name']?.toString() ?? '').isNotEmpty)
           ? user['name'].toString()
