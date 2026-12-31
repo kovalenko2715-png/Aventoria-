@@ -9,6 +9,12 @@ import '../widgets/game_image.dart';
 import '../widgets/doll_panel.dart';
 import '../widgets/module_window.dart';
 
+Map<String, dynamic> _asStringMap(dynamic v) {
+  if (v is Map<String, dynamic>) return v;
+  if (v is Map) return v.cast<String, dynamic>();
+  return const {};
+}
+
 Map<String, dynamic> _itemInfo(Map<String, dynamic> instance) {
   final id = instance['id']?.toString() ?? '';
   final fromDb = ItemsCatalog.instance.itemById(id);
@@ -21,8 +27,8 @@ Map<String, dynamic> _itemInfo(Map<String, dynamic> instance) {
     'description': instance['description']?.toString() ?? 'Трофей.',
     'durability': instance['durability'] ?? -1,
     'price': instance['price'] ?? 0,
-    'requirements': instance['requirements'] ?? const {},
-    'bonuses': instance['bonuses'] ?? const {},
+    'requirements': _asStringMap(instance['requirements']),
+    'bonuses': _asStringMap(instance['bonuses']),
   };
 }
 
@@ -96,7 +102,7 @@ class InventoryScreen extends StatelessWidget {
     final itemLevel = (info['level'] as num?)?.toInt() ?? 1;
     if (playerLevel < itemLevel) return false;
     final stats = player.statsMap;
-    final reqs = (info['requirements'] as Map<String, dynamic>?) ?? const {};
+    final reqs = _asStringMap(info['requirements']);
     for (final key in reqs.keys) {
       final need = (reqs[key] as num?)?.toInt() ?? 0;
       final have = (stats[key] as num?)?.toInt() ?? 0;
@@ -480,8 +486,8 @@ class InventoryScreen extends StatelessWidget {
     final player = PlayerRepository.instance;
     final playerLevel = (player.data?['level'] as num?)?.toInt() ?? 1;
     final itemLevel = (info['level'] as num?)?.toInt() ?? 1;
-    final reqs = (info['requirements'] as Map<String, dynamic>?) ?? const {};
-    final bonuses = (info['bonuses'] as Map<String, dynamic>?) ?? const {};
+    final reqs = _asStringMap(info['requirements']);
+    final bonuses = _asStringMap(info['bonuses']);
     final stats = player.statsMap;
     final type = info['type']?.toString() ?? '';
 
@@ -849,8 +855,7 @@ class InventoryScreen extends StatelessWidget {
                                 _itemCell(
                                     context,
                                     i,
-                                    inventory[i] as Map<String, dynamic>? ??
-                                        const {}),
+                                    _asStringMap(inventory[i])),
                             ],
                           ),
                       ],

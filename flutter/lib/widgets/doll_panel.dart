@@ -62,9 +62,11 @@ class DollPanel extends StatelessWidget {
   Widget _slot(BuildContext context, String slotKey, [double? sizeOverride]) {
     final size = sizeOverride ?? slotSize;
     final equipped = equipment[slotKey];
-    final has = equipped is Map<String, dynamic>;
+    final equippedMap =
+        equipped is Map ? equipped.cast<String, dynamic>() : null;
+    final has = equippedMap != null;
     final label = dollSlotLabels[slotKey] ?? slotKey;
-    final icon = has ? (equipped['icon']?.toString() ?? '') : '';
+    final icon = has ? (equippedMap['icon']?.toString() ?? '') : '';
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
