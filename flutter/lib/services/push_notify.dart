@@ -62,6 +62,28 @@ class PushNotify {
     }
   }
 
+  /// Показывает уведомление сразу (foreground-сообщения FCM и фон-обработчик).
+  Future<void> showNow(String title, String body) async {
+    await init();
+    if (!_inited) return;
+    try {
+      await _plugin.show(
+        790,
+        title,
+        body,
+        const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'pvp',
+            'PvP',
+            channelDescription: 'Вызовы и бои арены',
+            importance: Importance.high,
+            priority: Priority.high,
+          ),
+        ),
+      );
+    } catch (_) {}
+  }
+
   /// Все семейства последовательно: ежедневка -> боссы -> событийные
   /// боссы -> ивенты. Ежедневка первой — она одна и самая скорая.
   Future<void> scheduleAll() async {

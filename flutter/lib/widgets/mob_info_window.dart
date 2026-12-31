@@ -9,16 +9,25 @@ import 'module_window.dart';
 
 /// Окно информации о мобе/боссе — как в оригинале: тап открывает карточку
 /// со статами, шмоткой, дропом и слухом, в бой только по кнопке.
-void showMobInfoWindow(BuildContext context, MobDef mob) {
+void showMobInfoWindow(BuildContext context, MobDef mob,
+    {bool allowAutoBattle = false, double dropChanceScale = 1.0}) {
   pushModuleWindow(
     context,
-    _MobInfoWindow(mob: mob),
+    _MobInfoWindow(
+        mob: mob,
+        allowAutoBattle: allowAutoBattle,
+        dropChanceScale: dropChanceScale),
   );
 }
 
 class _MobInfoWindow extends StatelessWidget {
   final MobDef mob;
-  const _MobInfoWindow({required this.mob});
+  final bool allowAutoBattle;
+  final double dropChanceScale;
+  const _MobInfoWindow(
+      {required this.mob,
+      this.allowAutoBattle = false,
+      this.dropChanceScale = 1.0});
 
   Map<String, dynamic>? get _bossDef {
     if (!mob.id.startsWith('boss_')) return null;
@@ -124,14 +133,15 @@ class _MobInfoWindow extends StatelessWidget {
                   style: TextStyle(
                       color: kGoldColor, fontSize: 13, letterSpacing: 1)),
               for (final d in drops)
-                Text('${d['icon'] ?? '🎁'} ${d['name']} — шанс ${d['chance']}%',
+                Text(
+                    '${d['icon'] ?? '🎁'} ${d['name']} — шанс ${(((d['chance'] as num?)?.toDouble() ?? 0) * dropChanceScale).round()}%',
                     style: const TextStyle(
                         color: Color(0xFF80FF80), fontSize: 13)),
             ],
             if (rewards.isNotEmpty) ...[
               const SizedBox(height: 4),
               Text(
-                  'Награда: ${rewards['exp'] ?? 0} опыта, ${rewards['gold'] ?? 0} 💰',
+                  'Награда: ${dropChanceScale != 1.0 ? mob.expMin : (rewards['exp'] ?? 0)} опыта, ${dropChanceScale != 1.0 ? mob.goldMin : (rewards['gold'] ?? 0)} 💰',
                   style: const TextStyle(color: kGoldColor, fontSize: 13)),
             ],
             if (boss?['rumor'] != null) ...[
@@ -161,7 +171,11 @@ class _MobInfoWindow extends StatelessWidget {
                 onPressed: () {
                   Navigator.of(context).pop();
                   Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => BattleScreen(mob: mob)));
+                      MaterialPageRoute(
+                            builder: (_) => BattleScreen(
+                                mob: mob,
+                                allowAutoBattle: allowAutoBattle,
+                                dropChanceScale: dropChanceScale)));
                 },
                 child: const Text('⚔️ В БОЙ',
                     style: TextStyle(

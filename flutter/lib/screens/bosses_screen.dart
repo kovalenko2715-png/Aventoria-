@@ -5,11 +5,14 @@ import 'package:flutter/material.dart';
 import '../data/game_data.dart';
 import '../main.dart';
 import '../services/battle_engine.dart';
+import '../services/combat_service.dart';
+import '../services/player_repository.dart';
 import '../services/event_service.dart';
 import '../services/world_boss_service.dart';
 import '../widgets/mob_info_window.dart';
 import '../widgets/module_window.dart';
 import 'world_boss_battle_screen.dart';
+import 'world_boss_room_screen.dart';
 
 /// БОССЫ: Подземелья / Мира (реальные таймеры пробуждения + комнаты) / События.
 class BossesScreen extends StatefulWidget {
@@ -56,10 +59,85 @@ class _BossesScreenState extends State<BossesScreen> {
   void _openBoss(BuildContext context, MapEntry<String, dynamic> entry) {
     final mob = mobFromBoss(entry.key, entry.value as Map<String, dynamic>);
     // Как в оригинале: сначала окно с информацией, бой — по кнопке в нём.
-    showMobInfoWindow(context, mob);
+    // Авто-бой разрешён только обычным боссам подземелий.
+    showMobInfoWindow(context, mob, allowAutoBattle: true);
   }
 
-  Widget _bossCard(BuildContext context, MapEntry<String, dynamic> entry) {
+  void _openEventBossChoice(
+      BuildContext context, MapEntry<String, dynamic> entry) {
+    final boss = entry.value as Map<String, dynamic>;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF151515),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: kGoldColor.withOpacity(0.6), width: 1.5),
+        ),
+        title: Text('⚔️ ${boss['name'] ?? 'Босс'}',
+            style: const TextStyle(color: kGoldColor, fontSize: 16)),
+        content: const Text(
+            'Соло — босс подстроен чуть сильнее вас, награды меньше.\nГруппа — комната с другими игроками, босс мощнее, награды полные.',
+            style: TextStyle(color: Colors.white70, fontSize: 13)),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('ОТМЕНА',
+                  style: TextStyle(color: Colors.white54))),
+          TextButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                _openEventGroup(context, entry);
+              },
+              child: const Text('👥 Группа',
+                  style: TextStyle(color: kGoldColor))),
+          TextButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                _openSoloScaled(context, entry);
+              },
+              child: const Text('⚔️ Соло',
+                  style: TextStyle(
+                      color: kGoldColor, fontWeight: FontWeight.bold))),
+        ],
+      ),
+    );
+  }
+
+  void _openSoloScaled(
+      BuildContext context, MapEntry<String, dynamic> entry) {
+    final player = PlayerRepository.instance;
+    final combat = CombatService.compute(
+            stats: player.statsMap,
+            equipment: (player.data?['equipment'] as Map<String, dynamic>?) ??
+                const {})
+        .withTavernBuffs(CombatService.activeTavernBuffs(player.data));
+    final mob = mobFromBossScaled(
+      entry.key,
+      entry.value as Map<String, dynamic>,
+      playerLevel: player.level,
+      playerMaxHp: combat.maxHp,
+      playerAttack: combat.attack,
+      playerDefense: combat.defense,
+    );
+    showMobInfoWindow(context, mob, dropChanceScale: 0.5);
+  }
+
+  Future<void> _openEventGroup(
+      BuildContext context, MapEntry<String, dynamic> entry) async {
+    final id = await _svc.createEventRoom(entry.key);
+    if (!context.mounted) return;
+    if (id == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Не получается создать комнату. Попробуйте позже.')));
+      return;
+    }
+    Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => WorldBossRoomScreen(roomId: id)));
+  }
+
+  Widget _bossCard(BuildContext context, MapEntry<String, dynamic> entry,
+      {bool isEvent = false}) {
     final boss = entry.value as Map<String, dynamic>;
     final rewards = boss['rewards'] as Map<dynamic, dynamic>? ?? const {};
     final drops = (boss['drops'] as List<dynamic>? ?? const [])
@@ -104,7 +182,9 @@ class _BossesScreenState extends State<BossesScreen> {
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
               TextButton(
-                onPressed: () => _openBoss(context, entry),
+                onPressed: () => isEvent
+                    ? _openEventBossChoice(context, entry)
+                    : _openBoss(context, entry),
                 child: const Text('Атаковать',
                     style: TextStyle(color: kGoldColor, fontSize: 14)),
               ),
@@ -285,7 +365,7 @@ class _BossesScreenState extends State<BossesScreen> {
                   }
                   Navigator.of(context).pop();
                   Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => WorldBossBattleScreen(roomId: id)));
+                      builder: (_) => WorldBossRoomScreen(roomId: id)));
                 },
                 style: OutlinedButton.styleFrom(
                   side: const BorderSide(color: Color(0x80FFD700)),
@@ -387,7 +467,7 @@ class _BossesScreenState extends State<BossesScreen> {
                                   Navigator.of(context).push(
                                       MaterialPageRoute(
                                           builder: (_) =>
-                                              WorldBossBattleScreen(
+                                              WorldBossRoomScreen(
                                                   roomId: e.key)));
                                 },
                                 style: OutlinedButton.styleFrom(
@@ -451,7 +531,7 @@ class _BossesScreenState extends State<BossesScreen> {
               child: TabBarView(
                 children: [
                   _list(bossesDungeon.entries
-                      .map((e) => _bossCard(context, e))
+                      .map((e) => _bossCard(context, e, isEvent: false))
                       .toList()),
                   _list([
                     for (final id in WorldBossService.scheduleDefaults.keys) ...[
@@ -477,13 +557,13 @@ class _BossesScreenState extends State<BossesScreen> {
                                 color: Colors.white54, fontSize: 13)),
                       ),
                     for (final e in activeEventBosses) ...[
-                      _bossCard(context, e),
+                      _bossCard(context, e, isEvent: true),
                       const SizedBox(height: 6),
                     ],
                     for (final e in inactiveEventBosses)
                       Opacity(
                         opacity: 0.45,
-                        child: _bossCard(context, e),
+                        child: _bossCard(context, e, isEvent: true),
                       ),
                   ]),
                 ],

@@ -481,21 +481,23 @@ class PvpService {
           });
         }
       }
-      _strike(
-        rng: rng,
-        atkUid: first,
-        defUid: second,
-        sels: sels,
-        statsOf: statsOf,
-        log: log,
-        power: 1.0,
-        secondWeapon: false,
-      );
-      // Второе оружие: добивающий удар, только если оба ещё живы.
-      if (sels[first]?['atk2'] is String &&
-          (sels[first]?['atk2'] as String).isNotEmpty &&
-          _alive(statsOf, first) &&
-          _alive(statsOf, second)) {
+      final firstSkips = sels[first]?['skip'] == true;
+      final secondSkips = sels[second]?['skip'] == true;
+      if (firstSkips) {
+        log.add({
+          't': now,
+          'k': 'info',
+          's': '🧪 ${statsOf[first]?['name'] ?? '?'} использовал зелье и пропустил атаку',
+        });
+      }
+      if (secondSkips) {
+        log.add({
+          't': now,
+          'k': 'info',
+          's': '🧪 ${statsOf[second]?['name'] ?? '?'} использовал зелье и пропустил атаку',
+        });
+      }
+      if (!firstSkips) {
         _strike(
           rng: rng,
           atkUid: first,
@@ -503,11 +505,27 @@ class PvpService {
           sels: sels,
           statsOf: statsOf,
           log: log,
-          power: 0.65,
-          secondWeapon: true,
+          power: 1.0,
+          secondWeapon: false,
         );
+        // Второе оружие: добивающий удар, только если оба ещё живы.
+        if (sels[first]?['atk2'] is String &&
+            (sels[first]?['atk2'] as String).isNotEmpty &&
+            _alive(statsOf, first) &&
+            _alive(statsOf, second)) {
+          _strike(
+            rng: rng,
+            atkUid: first,
+            defUid: second,
+            sels: sels,
+            statsOf: statsOf,
+            log: log,
+            power: 0.65,
+            secondWeapon: true,
+          );
+        }
       }
-      if (_alive(statsOf, first) && _alive(statsOf, second)) {
+      if (!secondSkips && _alive(statsOf, first) && _alive(statsOf, second)) {
         _strike(
           rng: rng,
           atkUid: second,

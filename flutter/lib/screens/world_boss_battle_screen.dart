@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../main.dart';
 import '../services/battle_engine.dart';
+import '../services/items_catalog.dart';
 import '../services/player_repository.dart';
 import '../services/push_notify.dart';
 import '../services/resource_service.dart';
@@ -135,6 +136,131 @@ class _WorldBossBattleScreenState extends State<WorldBossBattleScreen> {
       !_myReady &&
       _secondsLeft > 0 &&
       ((_me()['hp'] as num?)?.toInt() ?? 0) > 0;
+
+  Widget _quickRow() {
+    final equipment =
+        PlayerRepository.instance.data?['equipment'] as Map<String, dynamic>? ??
+            const {};
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        for (var i = 0; i < 4; i++)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 3),
+            child: GestureDetector(
+              onTap: equipment['quick$i'] is Map
+                  ? () => _useQuickSlot(i)
+                  : null,
+              child: Container(
+                width: 38,
+                height: 38,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  border:
+                      Border.all(color: kGoldColor.withOpacity(0.45)),
+                  borderRadius: BorderRadius.circular(8),
+                  color: const Color(0x33221D18),
+                ),
+                child: equipment['quick$i'] is Map
+                    ? _quickIcon(equipment['quick$i'] as Map)
+                    : const SizedBox.shrink(),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _quickIcon(Map raw) {
+    final e = raw.cast<String, dynamic>();
+    final icon = e['icon']?.toString() ?? '';
+    if (icon.startsWith('http')) {
+      return GameImage(icon, width: 30, height: 30, fit: BoxFit.contain);
+    }
+    return Text(icon.isEmpty ? '🧪' : icon,
+        style: const TextStyle(fontSize: 18));
+  }
+
+  Future<void> _useQuickSlot(int qi) async {
+    final myUid = _myUid;
+    if (myUid == null) return;
+    if (_room?['status']?.toString() != 'active' || _myReady) return;
+    final player = PlayerRepository.instance;
+    final equipment0 =
+        Map<String, dynamic>.from(player.data?['equipment'] ?? const {});
+    final raw0 = equipment0['quick$qi'];
+    if (raw0 is! Map) return;
+    final entry0 = raw0.cast<String, dynamic>();
+    final info =
+        ItemsCatalog.instance.itemById(entry0['id']?.toString() ?? '');
+    final bonuses = ((info['bonuses'] as Map?) ??
+            (entry0['bonuses'] as Map?) ??
+            const {})
+        .cast<String, dynamic>();
+    final heal = (bonuses['hp_restore'] as num?)?.toInt() ?? 0;
+    if (heal <= 0) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
+              '«${info['name'] ?? entry0['name'] ?? 'Предмет'}» используется вне боя')));
+      return;
+    }
+    final roomRef = FirebaseFirestore.instance
+        .collection('boss_rooms')
+        .doc(widget.roomId);
+    final userRef =
+        FirebaseFirestore.instance.collection('users').doc(myUid);
+    var ok = false;
+    try {
+      await FirebaseFirestore.instance.runTransaction((tx) async {
+        final rSnap = await tx.get(roomRef);
+        final room = rSnap.data();
+        if (room == null || room['status']?.toString() != 'active') return;
+        final players = Map<String, dynamic>.from(
+            room['players'] as Map<dynamic, dynamic>? ?? const {});
+        final mine = Map<String, dynamic>.from(
+            players[myUid] as Map<dynamic, dynamic>? ?? const {});
+        final curHp = (mine['hp'] as num?)?.toInt() ?? 0;
+        final maxHp = (mine['maxHp'] as num?)?.toInt() ?? 0;
+        if (curHp <= 0 || maxHp <= 0) return;
+        final uSnap = await tx.get(userRef);
+        final uData = uSnap.data() ?? const <String, dynamic>{};
+        final eq = Map<String, dynamic>.from(
+            uData['equipment'] as Map<dynamic, dynamic>? ?? const {});
+        final raw = eq['quick$qi'];
+        if (raw is! Map) return;
+        final entry = raw.cast<String, dynamic>();
+        if (entry['id']?.toString() != entry0['id']?.toString()) return;
+        final qty = (entry['quantity'] as num?)?.toInt() ?? 1;
+        if (qty <= 1) {
+          eq.remove('quick$qi');
+        } else {
+          eq['quick$qi'] = {...entry, 'quantity': qty - 1};
+        }
+        mine['hp'] = curHp + heal > maxHp ? maxHp : curHp + heal;
+        players[myUid] = mine;
+        tx.update(roomRef, {
+          'players': players,
+          'sels.$myUid': {
+            'r': _roundNo,
+            'skip': true,
+            'atk': 'chest',
+            'def': _selDef.toList(),
+          },
+          'ready.$myUid': true,
+        });
+        tx.update(userRef, {'equipment': eq});
+        ok = true;
+      });
+    } catch (_) {
+      return;
+    }
+    if (!mounted || !ok) return;
+    _submitted = true;
+    setState(() {});
+    ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('🧪 +$heal HP — ход пропущен')));
+  }
 
   Future<void> _strike() async {
     if (!_canStrike || _myUid == null) return;
@@ -537,7 +663,8 @@ class _WorldBossBattleScreenState extends State<WorldBossBattleScreen> {
                                 })),
                     ],
                   ),
-                  const SizedBox(height: 10),
+                  _quickRow(),
+                  const SizedBox(height: 8),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [

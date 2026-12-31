@@ -171,22 +171,39 @@ class WorldBossService {
     };
   }
 
+  Map<String, dynamic>? bossDefAny(String id) =>
+      bossDef(id) ?? bossesEvent[id] as Map<String, dynamic>?;
+
   Future<String?> createRoom(String bossId) async {
+    final def = bossDef(bossId);
+    if (def == null) return null;
+    return _addRoom(bossId, 'world', def);
+  }
+
+  Future<String?> createEventRoom(String bossId) async {
+    final def = bossesEvent[bossId] as Map<String, dynamic>?;
+    if (def == null) return null;
+    return _addRoom(bossId, 'event', def);
+  }
+
+  Future<String?> _addRoom(
+      String bossId, String kind, Map<String, dynamic> def) async {
     final player = PlayerRepository.instance;
     final uid = player.uid;
-    final def = bossDef(bossId);
-    if (uid == null || def == null) return null;
-    if (player.currentHp <= 0) return null; // обессилен — сначала реген или зелье
+    if (uid == null) return null;
+    if (player.currentHp <= 0) return null;
     final hp = (def['hp'] as num?)?.toInt() ?? 10000;
     final ref = await _db.collection('boss_rooms').add({
+      'kind': kind,
       'boss_id': bossId,
       'boss_name': def['name'],
       'creator_name': player.name,
       'creator_uid': uid,
       'players': {uid: _myCombat()},
+      'lobby_ready': {uid: false},
       'boss_hp': hp,
       'boss_max_hp': hp,
-      'status': 'waiting', // waiting → active → finished
+      'status': 'waiting', // waiting -> active -> finished
       'round': 0,
       'round_seed': Random().nextInt(1 << 31),
       'sels': <String, dynamic>{},
@@ -222,6 +239,7 @@ class WorldBossService {
       tx.update(ref, {
         'players': players,
         'players_count': players.length,
+        'lobby_ready.$uid': false,
       });
       return (true, room['boss_name']?.toString() ?? 'мировому боссу');
     });
@@ -258,8 +276,39 @@ class WorldBossService {
     } catch (_) {}
   }
 
+  Future<void> setLobbyReady(String roomId, bool ready) async {
+    final uid = PlayerRepository.instance.uid;
+    if (uid == null) return;
+    try {
+      await _db.collection('boss_rooms').doc(roomId).set({
+        'lobby_ready.$uid': ready,
+      }, SetOptions(merge: true));
+    } catch (_) {}
+  }
+
   Future<void> startBattle(String roomId) async {
-    await _db.collection('boss_rooms').doc(roomId).update({
+    final ref = _db.collection('boss_rooms').doc(roomId);
+    // Событийный босс в группе: HP растёт от размера партии (n^0.7),
+    // чтобы толпа не фармила его как соло. Мировые не трогаем (тюнинг их свой).
+    try {
+      final snap = await ref.get();
+      final room = snap.data();
+      if (room != null && room['kind']?.toString() == 'event') {
+        final players =
+            room['players'] as Map<dynamic, dynamic>? ?? const {};
+        final n = players.length;
+        if (n > 1) {
+          final def = bossesEvent[room['boss_id']?.toString() ?? '']
+              as Map<String, dynamic>?;
+          final baseHp = (def?['hp'] as num?)?.toInt() ??
+              (room['boss_hp'] as num?)?.toInt() ??
+              10000;
+          final scaled = (baseHp * pow(n, 0.7)).round();
+          await ref.update({'boss_hp': scaled, 'boss_max_hp': scaled});
+        }
+      }
+    } catch (_) {}
+    await ref.update({
       'status': 'active',
       'turn_deadline':
           DateTime.now().millisecondsSinceEpoch + turnSeconds * 1000,
@@ -358,6 +407,21 @@ class WorldBossService {
         }
       }
 
+      // Зелье = пропуск атаки: игрок лечится (уже в снапшоте) и не бьёт,
+      // босс по нему всё равно ударит ниже с его выбранной защитой.
+      for (final entry in players.entries) {
+        final selU = sels[entry.key] ?? const <String, dynamic>{};
+        if (selU['skip'] == true) {
+          final pSkip = Map<String, dynamic>.from(entry.value as Map);
+          log.add({
+            't': t,
+            'k': 'info',
+            's': '🧪 ${pSkip['name'] ?? '?'} использовал зелье и пропустил атаку',
+          });
+          players[entry.key] = pSkip;
+        }
+      }
+
       // 1) Каждый живой игрок бьёт босса.
       // 2) Босс бьёт каждого живого игрока.
       for (final entry in players.entries) {
@@ -365,6 +429,10 @@ class WorldBossService {
         final p = Map<String, dynamic>.from(entry.value as Map);
         if (((p['hp'] as num?)?.toInt() ?? 0) <= 0) {
           p['hp'] = 0;
+          players[uid] = p;
+          continue;
+        }
+        if ((sels[uid] ?? const <String, dynamic>{})['skip'] == true) {
           players[uid] = p;
           continue;
         }

@@ -498,3 +498,32 @@ MobDef mobFromBoss(String id, Map<String, dynamic> boss) {
     expMax: exp,
   );
 }
+
+/// Соло-версия босса под аккаунт: чуть сильнее игрока по его боевым статам
+/// (HP/атака/защита от его максимума, атаки и защиты), награды — половина
+/// групповых, чтобы соло не фармилось бесконечно.
+MobDef mobFromBossScaled(String id, Map<String, dynamic> boss,
+    {required int playerLevel,
+    required int playerMaxHp,
+    required int playerAttack,
+    required int playerDefense}) {
+  final rewards = boss['rewards'] as Map<dynamic, dynamic>? ?? const {};
+  final exp = (((rewards['exp'] as num?)?.toInt() ?? 0) * 0.5).round();
+  final gold = (((rewards['gold'] as num?)?.toInt() ?? 0) * 0.5).round();
+  final atk = (playerAttack * 0.35 + playerDefense * 0.5).round();
+  return MobDef(
+    'boss_$id',
+    boss['name']?.toString() ?? id,
+    boss['icon']?.toString() ?? '💀',
+    level: playerLevel + 2,
+    hp: (playerMaxHp * 3 + playerAttack * 4).round(),
+    strength: atk ~/ 2,
+    agility: 10,
+    defense: (playerAttack * 0.3).round(),
+    attack: atk,
+    goldMin: gold,
+    goldMax: gold,
+    expMin: exp,
+    expMax: exp,
+  );
+}

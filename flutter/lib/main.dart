@@ -6,6 +6,7 @@ import 'dart:ui' show PlatformDispatcher;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
@@ -20,9 +21,11 @@ import 'package:flutter/services.dart'
 
 import 'screens/auth_screen.dart';
 import 'screens/main_screen.dart';
+import 'screens/pvp_battle_screen.dart';
 import 'services/audio_manager.dart';
 import 'services/player_repository.dart';
 import 'services/push_notify.dart';
+import 'services/pvp_service.dart';
 import 'services/resource_service.dart';
 import 'services/update_service.dart';
 import 'widgets/godot_viewport.dart';
@@ -59,6 +62,17 @@ void _errorScreen(Object error, Object? stack) {
       ),
     ),
   ));
+}
+
+@pragma('vm:entry-point')
+Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  try {
+    await Firebase.initializeApp();
+    final n = message.notification;
+    if (n != null) {
+      await PushNotify.instance.showNow(n.title ?? 'Aventoria', n.body ?? '');
+    }
+  } catch (_) {}
 }
 
 Future<void> main() async {
@@ -116,6 +130,9 @@ class _AventoriaAppState extends State<AventoriaApp>
   Timer? _updPoll;
   Timer? _bootTimer;
   bool _checkingUpdate = false;
+  StreamSubscription<RemoteMessage>? _msgOpenedSub;
+  String? _pendingBattleId;
+  String? _pendingChallengeId;
 
   // Перелив радуги на надписи процента в полноэкранном окне загрузки.
   late final AnimationController _rainbowCtrl = AnimationController(
@@ -142,6 +159,7 @@ class _AventoriaAppState extends State<AventoriaApp>
     _resPoll?.cancel();
     _updPoll?.cancel();
     _bootTimer?.cancel();
+    _msgOpenedSub?.cancel();
     _rainbowCtrl.dispose();
     super.dispose();
   }
@@ -221,6 +239,48 @@ class _AventoriaAppState extends State<AventoriaApp>
     );
   }
 
+  void _handlePushTap(RemoteMessage m) {
+    final battleId = m.data['battle_id']?.toString() ?? '';
+    final challengeId = m.data['challenge_id']?.toString() ?? '';
+    if (battleId.isNotEmpty) {
+      _pendingBattleId = battleId;
+    } else if (challengeId.isNotEmpty) {
+      _pendingChallengeId = challengeId;
+    } else {
+      return;
+    }
+    unawaited(_openPendingBattle());
+  }
+
+  Future<void> _openPendingBattle() async {
+    if (_stage != _BootStage.app || _user == null) return; // дождёмся _enterGame
+    var battleId = _pendingBattleId;
+    final challengeId = _pendingChallengeId;
+    if ((battleId == null || battleId.isEmpty) &&
+        challengeId != null &&
+        challengeId.isNotEmpty) {
+      for (var i = 0; i < 10 && battleId == null; i++) {
+        final found = await PvpService.instance.findBattleByChallenge(challengeId);
+        if (found != null) {
+          if (found.value == 'finished') {
+            _pendingChallengeId = null;
+            return;
+          }
+          battleId = found.key;
+          break;
+        }
+        await Future<void>.delayed(const Duration(seconds: 1));
+      }
+    }
+    _pendingBattleId = null;
+    _pendingChallengeId = null;
+    if (!mounted || battleId == null || battleId.isEmpty) return;
+    final ctx = _navKey.currentContext;
+    if (ctx == null) return;
+    Navigator.of(ctx, rootNavigator: true).push(MaterialPageRoute(
+        builder: (_) => PvpBattleScreen(battleId: battleId!)));
+  }
+
   Future<void> _bootSteps() async {
     // Музыка с самого запуска: Vxod на старте и загрузке, дальше — меню в игре.
     unawaited(AudioManager.instance.startLoginMusic());
@@ -245,6 +305,22 @@ class _AventoriaAppState extends State<AventoriaApp>
           setState(() => _user = u);
         }
       });
+      // FCM: фон-обработчик, тап по пушу, показ входящих в foreground.
+      FirebaseMessaging.onBackgroundMessage(
+          _firebaseMessagingBackgroundHandler);
+      _msgOpenedSub =
+          FirebaseMessaging.onMessageOpenedApp.listen(_handlePushTap);
+      FirebaseMessaging.instance.onMessage.listen((m) {
+        final n = m.notification;
+        if (n != null && mounted) {
+          unawaited(
+              PushNotify.instance.showNow(n.title ?? 'Aventoria', n.body ?? ''));
+        }
+      });
+      try {
+        final initial = await FirebaseMessaging.instance.getInitialMessage();
+        if (initial != null) _handlePushTap(initial);
+      } catch (_) {}
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -284,6 +360,7 @@ class _AventoriaAppState extends State<AventoriaApp>
     _bootTimer?.cancel();
     await _cleanupStaleUpdateApk();
     _checkUpdates();
+    unawaited(_openPendingBattle());
   }
 
   /// Пока играешь — сама проверяет GitHub на новые файлы игры

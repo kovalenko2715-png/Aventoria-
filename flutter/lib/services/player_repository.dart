@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 
 import 'combat_service.dart';
 import 'event_service.dart';
@@ -145,6 +146,7 @@ class PlayerRepository extends ChangeNotifier {
     _loaded = true;
     notifyListeners();
     await refreshHp();
+    await saveFcmToken();
     await _bootstrapOwnerAdmin(user);
   }
 
@@ -372,6 +374,39 @@ class PlayerRepository extends ChangeNotifier {
         'hp_at': Timestamp.fromDate(_serverNow()),
       });
       await _scheduleHpFullReminder();
+    } catch (_) {}
+  }
+
+  bool _fcmSubscribed = false;
+
+  /// FCM-токен устройства в свой документ: серверные пуши (PvP) шлются на него.
+  Future<void> saveFcmToken() async {
+    final id = uid;
+    if (id == null) return;
+    try {
+      final msg = FirebaseMessaging.instance;
+      await msg.requestPermission(alert: true, badge: true, sound: true);
+      final token = await msg.getToken();
+      if (token != null &&
+          token.isNotEmpty &&
+          data?['fcm_token'] != token) {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(id)
+            .update({'fcm_token': token});
+        applyData({...?data, 'fcm_token': token});
+      }
+      if (!_fcmSubscribed) {
+        _fcmSubscribed = true;
+        msg.onTokenRefresh.listen((t) async {
+          try {
+            await FirebaseFirestore.instance
+                .collection('users')
+                .doc(id)
+                .update({'fcm_token': t});
+          } catch (_) {}
+        });
+      }
     } catch (_) {}
   }
 

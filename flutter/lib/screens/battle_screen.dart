@@ -19,8 +19,15 @@ import '../widgets/mob_art.dart';
 
 class BattleScreen extends StatefulWidget {
   final MobDef mob;
+  final bool allowAutoBattle;
+  final double dropChanceScale;
 
-  const BattleScreen({super.key, required this.mob});
+  const BattleScreen({
+    super.key,
+    required this.mob,
+    this.allowAutoBattle = false,
+    this.dropChanceScale = 1.0,
+  });
 
   @override
   State<BattleScreen> createState() => _BattleScreenState();
@@ -29,6 +36,8 @@ class BattleScreen extends StatefulWidget {
 class _BattleScreenState extends State<BattleScreen> {
   late BattleEngine _engine;
   bool _rewardsGranted = false;
+  bool _autoBattle = false;
+  Timer? _autoTimer;
 
   // Итоговые статы игрока со шмотом — показываем на панели куклы.
   late final CombatStats _combat;
@@ -76,6 +85,7 @@ class _BattleScreenState extends State<BattleScreen> {
   @override
   void dispose() {
     _engine.removeListener(_onEngineChanged);
+    _autoTimer?.cancel();
     AudioManager.instance.stopBattleMusic();
     super.dispose();
   }
@@ -113,7 +123,42 @@ class _BattleScreenState extends State<BattleScreen> {
       _rewardsGranted = true;
       _grantRewards();
     }
+    if (_engine.finished) {
+      _autoTimer?.cancel();
+      _autoBattle = false;
+    }
     if (mounted) setState(() {});
+  }
+
+  void _toggleAutoBattle() {
+    if (_engine.finished) return;
+    setState(() => _autoBattle = !_autoBattle);
+    if (!_autoBattle) {
+      _autoTimer?.cancel();
+      return;
+    }
+    _autoTimer?.cancel();
+    _autoTimer = Timer.periodic(const Duration(milliseconds: 700), (_) {
+      if (!mounted || !_autoBattle || _engine.finished) {
+        _autoTimer?.cancel();
+        return;
+      }
+      if (!_engine.readyToStrike) {
+        final parts = attackParts.keys.toList();
+        final rng = Random();
+        _engine.selectAttack(parts[rng.nextInt(parts.length)]);
+        if (_engine.dualWield) {
+          _engine.selectAttack2(parts[rng.nextInt(parts.length)]);
+        }
+        final zones = List.of(parts)..shuffle(rng);
+        for (final z in zones.take(2)) {
+          if (!_engine.selectedDefense.contains(z)) {
+            _engine.toggleDefense(z);
+          }
+        }
+      }
+      if (_engine.readyToStrike) _engine.strike();
+    });
   }
 
   Map<String, dynamic>? get _bossDef {
@@ -136,7 +181,11 @@ class _BattleScreenState extends State<BattleScreen> {
       pvp['bosses'] = ((pvp['bosses'] as num?)?.toInt() ?? 0) + 1;
       await player.replaceField('stats_pvp', pvp);
       for (final drop in (boss['drops'] as List<dynamic>? ?? const [])) {
-        final chance = ((drop as Map<String, dynamic>)['chance'] as num?)?.toInt() ?? 0;
+        final chance =
+            ((((drop as Map<String, dynamic>)['chance'] as num?)?.toDouble() ??
+                    0) *
+                widget.dropChanceScale)
+            .round();
         if (Random().nextInt(100) < chance) {
           await player.addInventoryItem({
             'id': drop['item'],
@@ -749,22 +798,47 @@ class _BattleScreenState extends State<BattleScreen> {
         const SizedBox(height: 8),
         _quickSlotsRow(),
         const SizedBox(height: 10),
-        Center(
-          child: SizedBox(
-            width: 240,
-            height: 44,
-            child: FilledButton(
-              onPressed: _engine.readyToStrike ? _engine.strike : null,
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFFB71C1C),
-              ),
-              child: Text(
-                _engine.finished ? 'Бой окончен' : 'УДАРИТЬ!',
-                style: const TextStyle(
-                    fontSize: 17, fontWeight: FontWeight.bold),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SizedBox(
+              width: 240,
+              height: 44,
+              child: FilledButton(
+                onPressed: _engine.readyToStrike ? _engine.strike : null,
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFB71C1C),
+                ),
+                child: Text(
+                  _engine.finished ? 'Бой окончен' : 'УДАРИТЬ!',
+                  style: const TextStyle(
+                      fontSize: 17, fontWeight: FontWeight.bold),
+                ),
               ),
             ),
-          ),
+            if (widget.allowAutoBattle) ...[
+              const SizedBox(width: 10),
+              SizedBox(
+                width: 130,
+                height: 44,
+                child: OutlinedButton(
+                  onPressed: _engine.finished ? null : _toggleAutoBattle,
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(
+                        color: _autoBattle ? Colors.green : kGoldColor),
+                    backgroundColor: const Color(0xFF221D18),
+                  ),
+                  child: Text(
+                    _autoBattle ? '⏸ АВТО' : '⚡ АВТО',
+                    style: const TextStyle(
+                        color: kGoldColor,
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ),
+            ],
+          ],
         ),
       ],
     );

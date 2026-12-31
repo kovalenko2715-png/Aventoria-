@@ -97,3 +97,51 @@ exports.claimBattleReward = onCall(async (req) => {
   });
   return result;
 });
+
+// --- Серверные пуши PvP (FCM): вызов на арену и старт боя ---
+const { onDocumentCreated } = require("firebase-functions/v2/firestore");
+
+async function sendToUser(uid, title, body, data) {
+  if (!uid) return;
+  try {
+    const snap = await db.collection('users').doc(uid).get();
+    const token = snap.exists && snap.data() && snap.data().fcm_token;
+    if (!token) return;
+    await admin.messaging().send({
+      token,
+      notification: { title, body },
+      data: { ...data },
+      android: { priority: 'high' },
+    });
+  } catch (e) {
+    console.error('push failed', e);
+  }
+}
+
+exports.pvpChallengePush = onDocumentCreated('pvp_challenges/{id}', async (event) => {
+  const c = event.data && event.data.data();
+  if (!c) return;
+  const betPart = (c.bet > 0) ? ` (ставка ${c.bet} золота)` : '';
+  await sendToUser(
+    c.to_uid,
+    '⚔️ Вызов на арену!',
+    `${c.from_name || 'Противник'} вызывает вас на бой${betPart}!`,
+    { type: 'pvp_challenge', challenge_id: event.params.id },
+  );
+});
+
+exports.pvpBattleStartedPush = onDocumentCreated('pvp_battles/{id}', async (event) => {
+  const b = event.data && event.data.data();
+  if (!b) return;
+  const ps = Array.isArray(b.ps) ? b.ps : [];
+  if (ps.length < 2) return;
+  const challenger = ps[0];
+  const foeName = (b.combat && b.combat[ps[1]] && b.combat[ps[1]].name) || 'Противник';
+  await sendToUser(
+    challenger,
+    '⚔️ Бой начался!',
+    `${foeName} принял вызов — бой ждёт вас на арене!`,
+    { type: 'pvp_battle', battle_id: event.params.id, challenge_id: String(b.challenge_id || '') },
+  );
+});
+
