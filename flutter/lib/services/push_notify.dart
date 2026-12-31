@@ -2,6 +2,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../data/game_data.dart';
 import 'event_service.dart';
 import 'world_boss_service.dart';
 
@@ -16,6 +17,7 @@ class PushNotify {
   static const int updateReminderId = 779;
   static const int updateAvailableId = 780;
   static const int _bossIdBase = 100;
+  static const int _eventBossIdBase = 200;
   static const int _eventIdBase = 1000;
   PushNotify._();
   static final PushNotify instance = PushNotify._();
@@ -45,8 +47,95 @@ class PushNotify {
   /// Все семейства последовательно: боссы -> ивенты -> ежедневка.
   Future<void> scheduleAll() async {
     await scheduleBossWindows();
+    await scheduleEventBossWindows();
     await scheduleEventWindows();
     await scheduleDailyRewardReminder();
+  }
+
+  /// Событийные боссы по своим датам из bossesEvent: предупреждение
+  /// за 5 минут и старт окна. Подземелья всегда открыты — без пушей.
+  Future<void> scheduleEventBossWindows() async {
+    await init();
+    if (!_inited) return;
+    try {
+      for (var id = _eventBossIdBase; id < _eventBossIdBase + 100; id++) {
+        await _plugin.cancel(id);
+      }
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      const details = NotificationDetails(
+        android: AndroidNotificationDetails(
+          'boss_awaken',
+          'Мировые боссы',
+          channelDescription: 'Пробуждение мировых боссов',
+          importance: Importance.high,
+          priority: Priority.high,
+          playSound: true,
+          sound: RawResourceAndroidNotificationSound('boss_alert'),
+          styleInformation: BigPictureStyleInformation(
+            DrawableResourceAndroidBitmap('boss_push_banner'),
+            largeIcon: DrawableResourceAndroidBitmap('boss_push_banner'),
+          ),
+        ),
+      );
+      var idx = 0;
+      for (final e in bossesEvent.entries) {
+        final def = e.value as Map<String, dynamic>;
+        final window = _nextEventBossWindow(def, nowMs);
+        if (window == null) continue;
+        final icon = def['icon']?.toString() ?? '👹';
+        final name = def['name']?.toString() ?? 'Событийный босс';
+        final loc = def['location_name']?.toString() ?? '';
+        final locPart = loc.isEmpty ? '' : ' ($loc)';
+        final baseId = _eventBossIdBase + idx * 2;
+        idx++;
+        final warnAt = window.$1 - 5 * 60 * 1000;
+        if (warnAt > nowMs) {
+          await _plugin.zonedSchedule(
+            baseId,
+            '$icon Событийный босс скоро!',
+            '$name появится через 5 минут$locPart. Готовься!',
+            _tz(warnAt),
+            details,
+            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+            uiLocalNotificationDateInterpretation:
+                UILocalNotificationDateInterpretation.absoluteTime,
+          );
+        }
+        if (window.$1 > nowMs) {
+          await _plugin.zonedSchedule(
+            baseId + 1,
+            '$icon Событийный босс: $name!',
+            '$name уже здесь$locPart. В бой!',
+            _tz(window.$1),
+            details,
+            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+            uiLocalNotificationDateInterpretation:
+                UILocalNotificationDateInterpretation.absoluteTime,
+          );
+        }
+      }
+    } catch (_) {}
+  }
+
+  /// Ближайшее окно событийного босса по его датам (start_month/day —
+  /// end_month/day, год может пересекаться, как у ледяного великана).
+  (int, int)? _nextEventBossWindow(Map<String, dynamic> def, int nowMs) {
+    final sm = (def['start_month'] as num?)?.toInt() ?? 0;
+    final sd = (def['start_day'] as num?)?.toInt() ?? 1;
+    final em = (def['end_month'] as num?)?.toInt() ?? 0;
+    final ed = (def['end_day'] as num?)?.toInt() ?? 1;
+    if (sm <= 0 || em <= 0) return null;
+    final thisYear = DateTime.now().year;
+    for (var add = 0; add < 2; add++) {
+      final y = thisYear + add;
+      final start = DateTime(y, sm, sd);
+      var end = DateTime(y, em, ed, 23, 59, 59);
+      if (end.isBefore(start)) end = DateTime(y + 1, em, ed, 23, 59, 59);
+      if (end.millisecondsSinceEpoch > nowMs) {
+        return (start.millisecondsSinceEpoch, end.millisecondsSinceEpoch);
+      }
+    }
+    return null;
   }
 
   /// Планируем ближайшие N окон каждого мирового босса: предупреждение
