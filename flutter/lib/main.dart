@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:video_player/video_player.dart';
 import 'package:flutter/services.dart'
     show
         DeviceOrientation,
@@ -815,12 +816,13 @@ class _AventoriaAppState extends State<AventoriaApp>
   }
 }
 
-/// Полноэкранное окно загрузки обновления (APK и файлы игры): логотип
-/// на весь экран, внизу полоса в стиле игры слева направо, слева над
+/// Полноэкранное окно загрузки обновления (APK и файлы игры): закольцованное
+/// видео на весь экран, внизу полоса в стиле игры слева направо, слева над
 /// полосой — что качается, справа — скорость и объём, на полосе —
 /// процент с радужным переливом (переливается только надпись).
-/// TODO: позже логотип заменим на закольцованное видео (5 сек, seamless loop).
-class _FullscreenDownload extends StatelessWidget {
+/// Видео без звука (в файле нет дорожки, в коде ещё и volume 0 — своя музыка
+/// играет через AudioManager). Пока видео грузится или при ошибке — логотип.
+class _FullscreenDownload extends StatefulWidget {
   const _FullscreenDownload({
     required this.label,
     required this.received,
@@ -835,9 +837,37 @@ class _FullscreenDownload extends StatelessWidget {
   final int bps;
   final Animation<double> rainbow;
 
+  @override
+  State<_FullscreenDownload> createState() => _FullscreenDownloadState();
+}
+
+class _FullscreenDownloadState extends State<_FullscreenDownload> {
+  VideoPlayerController? _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    final ctrl = VideoPlayerController.asset('assets/video/update_bg.mp4');
+    _ctrl = ctrl;
+    ctrl.initialize().then((_) {
+      if (!mounted) return;
+      ctrl.setLooping(true);
+      ctrl.setVolume(0); // звука нет: поверх играет музыка игры
+      ctrl.play();
+      setState(() {});
+    }, onError: (_) {});
+  }
+
+  @override
+  void dispose() {
+    _ctrl?.dispose();
+    super.dispose();
+  }
+
   String _mb(int v) => (v / (1024 * 1024)).toStringAsFixed(1);
 
   String get _speed {
+    final bps = widget.bps;
     if (bps <= 0) return '';
     final mb = bps / (1024 * 1024);
     return mb >= 1
@@ -847,16 +877,30 @@ class _FullscreenDownload extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pct = total > 0 ? (received / total).clamp(0.0, 1.0) : 0.0;
+    final pct =
+        widget.total > 0 ? (widget.received / widget.total).clamp(0.0, 1.0) : 0.0;
     final percentText = '${(pct * 100).round()}/100';
     final rightText = [
       if (_speed.isNotEmpty) _speed,
-      '${_mb(received)} из ${_mb(total)} МБ',
+      '${_mb(widget.received)} из ${_mb(widget.total)} МБ',
     ].join(' • ');
+    final ctrl = _ctrl;
     return Stack(
       fit: StackFit.expand,
       children: [
-        Image.asset('assets/logo.png', fit: BoxFit.cover),
+        if (ctrl != null && ctrl.value.isInitialized)
+          SizedBox.expand(
+            child: FittedBox(
+              fit: BoxFit.cover,
+              child: SizedBox(
+                width: ctrl.value.size.width,
+                height: ctrl.value.size.height,
+                child: VideoPlayer(ctrl),
+              ),
+            ),
+          )
+        else
+          Image.asset('assets/logo.png', fit: BoxFit.cover),
         Container(color: Colors.black.withOpacity(0.45)),
         Positioned(
           left: 24,
@@ -868,7 +912,7 @@ class _FullscreenDownload extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(label,
+                  Text(widget.label,
                       style: const TextStyle(
                           color: kGoldColor,
                           fontSize: 13,
@@ -905,9 +949,9 @@ class _FullscreenDownload extends StatelessWidget {
                     ),
                     Center(
                       child: AnimatedBuilder(
-                        animation: rainbow,
+                        animation: widget.rainbow,
                         builder: (ctx, _) {
-                          final t = rainbow.value;
+                          final t = widget.rainbow.value;
                           return ShaderMask(
                             blendMode: BlendMode.srcIn,
                             shaderCallback: (rect) => const LinearGradient(
