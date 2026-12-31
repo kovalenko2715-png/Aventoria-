@@ -22,6 +22,7 @@ class AudioManager {
   final AudioPlayer _player = AudioPlayer();
   int _trackIndex = 0;
   bool _menuStarted = false;
+  bool _loginStarted = false;
   int _failStreak = 0;
   bool _enabled = true;
   double _volume = 1.0;
@@ -36,8 +37,10 @@ class AudioManager {
   }
 
   Future<void> startLoginMusic() async {
-    // Музыка экрана входа (vxod.mp3) — только на входе, в лупе.
-    // Меню-музыка здесь не играет: она только внутри игры (главное меню).
+    // Музыка экрана входа (vxod.mp3) — только на входе и на стартовой
+    // загрузке, в лупе. Меню-музыка здесь не играет: она только внутри
+    // игры, в главном меню (см. switchToGameMusic из _enterGame).
+    if (_loginStarted) return;
     _menuStarted = false;
     await _completeSub?.cancel();
     _completeSub = null;
@@ -46,11 +49,13 @@ class AudioManager {
       await _player
           .play(_resolve('audio/vxod.mp3'))
           .timeout(const Duration(seconds: 5));
+      _loginStarted = true;
     } catch (_) {}
   }
 
   Future<void> switchToGameMusic() async {
     if (_menuStarted) return; // уже играет — не перезапускаем трек заново
+    _loginStarted = false;
     await _completeSub?.cancel();
     _completeSub = _player.onPlayerComplete.listen((_) => _playNextMenuTrack());
     // Старт с случайного трека: порядок не очередь, а рандом.
@@ -91,6 +96,7 @@ class AudioManager {
           .timeout(const Duration(seconds: 5));
       _failStreak = 0;
       _menuStarted = true;
+      _loginStarted = false;
     } catch (_) {
       // Файлов ещё нет (свежая установка, ресурсы не скачаны): пробуем
       // остальные треки по разу, потом сдаёмся — следующий switchToGameMusic

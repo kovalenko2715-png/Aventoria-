@@ -10,6 +10,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'combat_service.dart';
 import 'event_service.dart';
 import 'items_catalog.dart';
+import 'push_notify.dart';
 
 class PlayerRepository extends ChangeNotifier {
   PlayerRepository._();
@@ -317,6 +318,7 @@ class PlayerRepository extends ChangeNotifier {
     final id = uid;
     if (id == null || _data == null) return;
     await _syncServerOffset();
+    await _scheduleHpFullReminder();
     final hp = currentHp;
     if ((_data!['hp'] as num?)?.toInt() == hp && _data!['hp_at'] != null) {
       return;
@@ -349,6 +351,7 @@ class PlayerRepository extends ChangeNotifier {
         'hp': v,
         'hp_at': Timestamp.fromDate(_serverNow()),
       });
+      await _scheduleHpFullReminder();
     } catch (_) {}
   }
 
@@ -368,6 +371,20 @@ class PlayerRepository extends ChangeNotifier {
         'hp': v,
         'hp_at': Timestamp.fromDate(_serverNow()),
       });
+      await _scheduleHpFullReminder();
+    } catch (_) {}
+  }
+
+  /// Пересчитать момент полного HP и (пере)запланировать/отменить пуш.
+  Future<void> _scheduleHpFullReminder() async {
+    try {
+      final maxHp = effectiveMaxHp;
+      if (maxHp <= 0 || currentHp >= maxHp) {
+        await PushNotify.instance.cancelHpFull();
+        return;
+      }
+      await PushNotify.instance.scheduleHpFull(CombatService.hpFullAtMs(
+          data, maxHp, _serverNow().millisecondsSinceEpoch));
     } catch (_) {}
   }
 

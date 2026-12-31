@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import '../services/audio_manager.dart';
 import '../services/battle_engine.dart';
 import '../services/combat_service.dart';
 import '../services/player_repository.dart';
+import '../services/push_notify.dart';
 import '../services/quest_service.dart';
 import '../services/resource_service.dart';
 import '../widgets/game_image.dart';
@@ -42,6 +44,7 @@ class _BattleScreenState extends State<BattleScreen> {
                 PlayerRepository.instance.data));
     _engine.addListener(_onEngineChanged);
     AudioManager.instance.startBattleMusic();
+    unawaited(PushNotify.instance.cancelHpFull());
     if (PlayerRepository.instance.currentHp <= 0) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;

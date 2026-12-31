@@ -183,6 +183,38 @@ class CombatService {
     return out;
   }
 
+  static int _regenBuffUntilMs(Map<String, dynamic>? data) {
+    final raw = data?['tavern_buffs'];
+    if (raw is! Map) return 0;
+    final song = raw['active_song_buff'];
+    if (song is! Map) return 0;
+    final tp = (song['buff_type'] ?? song['type'] ?? '').toString();
+    if (tp != 'regen') return 0;
+    final exp = (song['expires_at'] as num?)?.toInt() ?? 0;
+    return exp * 1000;
+  }
+
+  /// Момент (epoch мс), когда HP по регену дойдёт до максимума, или null
+  /// если уже полное / данных нет. Реген-бафф удваивает скорость на своём отрезке.
+  static int? hpFullAtMs(Map<String, dynamic>? data, int maxHp, int nowMs) {
+    if (data == null || maxHp <= 0) return null;
+    final stored = (data['hp'] as num?)?.toInt();
+    if (stored == null || stored >= maxHp) return null;
+    final at = data['hp_at'];
+    final fromMs = at is Timestamp ? at.millisecondsSinceEpoch : nowMs;
+    var need = (maxHp - stored).toDouble();
+    var t = fromMs;
+    final basePerMs = maxHp / (30 * 60 * 1000);
+    final buffUntil = _regenBuffUntilMs(data);
+    if (buffUntil > t) {
+      final gainInSeg = (buffUntil - t) * basePerMs * 2;
+      if (gainInSeg >= need) return t + (need / (basePerMs * 2)).round();
+      need -= gainInSeg;
+      t = buffUntil;
+    }
+    return t + (need / basePerMs).round();
+  }
+
   /// Текущее HP по документу игрока: сохранённое hp + реген за прошедшее время.
   /// База — полный запас за 30 минут; активный реген-бафф (гимн) удваивает
   /// скорость на отрезке до своего истечения. nowMs — серверно-скорректированное
@@ -196,16 +228,7 @@ class CombatService {
     final fromMs = at is Timestamp ? at.millisecondsSinceEpoch : nowMs;
     if (stored >= maxHp) return maxHp;
     if (nowMs <= fromMs) return stored.clamp(0, maxHp);
-    var buffUntilMs = 0;
-    final rawBuffs = data['tavern_buffs'];
-    if (rawBuffs is Map) {
-      final song = rawBuffs['active_song_buff'];
-      if (song is Map) {
-        final tp = (song['buff_type'] ?? song['type'] ?? '').toString();
-        final exp = (song['expires_at'] as num?)?.toInt() ?? 0;
-        if (tp == 'regen') buffUntilMs = exp * 1000;
-      }
-    }
+    final buffUntilMs = _regenBuffUntilMs(data);
     final basePerMs = maxHp / (30 * 60 * 1000);
     var gain = 0.0;
     final buffEnd = buffUntilMs > fromMs ? min(buffUntilMs, nowMs) : fromMs;

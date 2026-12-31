@@ -2,13 +2,21 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
+import 'event_service.dart';
 import 'world_boss_service.dart';
 
-/// Локальные push-уведомления: планируем ближайшие окна пробуждения
-/// мировых боссов. Работают, даже если игра закрыта (планировщик системы).
+/// Локальные push-уведомления: окна мировых боссов (предупреждение + старт),
+/// ивенты x2, ежедневка, полное восстановление HP, обновление игры.
+/// Планируются при каждом входе в хаб; у каждого семейства свой диапазон id,
+/// чтобы одно не сносило другое (раньше общий cancelAll сносил ежедневку).
 class PushNotify {
   /// Идентификатор уведомления-напоминания о ежедневке.
   static const int dailyReminderId = 777;
+  static const int hpFullId = 778;
+  static const int updateReminderId = 779;
+  static const int updateAvailableId = 780;
+  static const int _bossIdBase = 100;
+  static const int _eventIdBase = 1000;
   PushNotify._();
   static final PushNotify instance = PushNotify._();
 
@@ -34,18 +42,46 @@ class PushNotify {
     }
   }
 
-  /// Планируем ближайшие N окон каждого босса. Вызываем при каждом запуске игры.
+  /// Все семейства последовательно: боссы -> ивенты -> ежедневка.
+  Future<void> scheduleAll() async {
+    await scheduleBossWindows();
+    await scheduleEventWindows();
+    await scheduleDailyRewardReminder();
+  }
+
+  /// Планируем ближайшие N окон каждого мирового босса: предупреждение
+  /// за 5 минут и старт окна. Отменяем только боссовые id (100..199).
   Future<void> scheduleBossWindows({int windowsAhead = 2}) async {
     await init();
     if (!_inited) return;
     try {
-      await _plugin.cancelAll();
+      for (var id = _bossIdBase; id < _bossIdBase + 100; id++) {
+        await _plugin.cancel(id);
+      }
       final now = DateTime.now().millisecondsSinceEpoch;
-      var idGen = 100;
+      const details = NotificationDetails(
+        android: AndroidNotificationDetails(
+          'boss_awaken',
+          'Мировые боссы',
+          channelDescription: 'Пробуждение мировых боссов',
+          importance: Importance.high,
+          priority: Priority.high,
+          playSound: true,
+          sound: RawResourceAndroidNotificationSound('boss_alert'),
+          styleInformation: BigPictureStyleInformation(
+            DrawableResourceAndroidBitmap('boss_push_banner'),
+            largeIcon: DrawableResourceAndroidBitmap('boss_push_banner'),
+          ),
+        ),
+      );
+      var bossIdx = 0;
       for (final id in WorldBossService.scheduleDefaults.keys) {
+        bossIdx++;
         final def = WorldBossService.instance.bossDef(id);
         if (def == null) continue;
         final name = def['name']?.toString() ?? 'Мировой босс';
+        final loc = def['location_name']?.toString() ?? '';
+        final locPart = loc.isEmpty ? '' : ' ($loc)';
         final sched = WorldBossService.scheduleDefaults[id]!;
         final first = WorldBossService.instance.currentWindow(id, now: now);
         final durationMs = sched[1] * 60000;
@@ -53,27 +89,84 @@ class PushNotify {
           final start = first.$1 + w * sched[0] * 60000;
           final end = start + durationMs;
           if (start <= now || end <= now) continue;
-          idGen++;
+          final baseId = _bossIdBase + bossIdx * 10 + w * 2;
+          final warnAt = start - 5 * 60 * 1000;
+          if (warnAt > now) {
+            await _plugin.zonedSchedule(
+              baseId,
+              '⚔️ Мировой босс скоро!',
+              '$name пробудится через 5 минут$locPart. Готовься!',
+              _tz(warnAt),
+              details,
+              androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+              uiLocalNotificationDateInterpretation:
+                  UILocalNotificationDateInterpretation.absoluteTime,
+            );
+          }
           await _plugin.zonedSchedule(
-            idGen,
+            baseId + 1,
             '🔥 Босс пробуждается!',
-            '$name вышел на охоту. Успей вступить!',
+            '$name вышел на охоту$locPart. Успей вступить!',
             _tz(start),
-            const NotificationDetails(
-              android: AndroidNotificationDetails(
-                'boss_awaken',
-                'Мировые боссы',
-                channelDescription: 'Пробуждение мировых боссов',
-                importance: Importance.high,
-                priority: Priority.high,
-                playSound: true,
-                sound: const RawResourceAndroidNotificationSound('boss_alert'),
-                styleInformation: BigPictureStyleInformation(
-                  DrawableResourceAndroidBitmap('boss_push_banner'),
-                  largeIcon: DrawableResourceAndroidBitmap('boss_push_banner'),
-                ),
-              ),
-            ),
+            details,
+            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+            uiLocalNotificationDateInterpretation:
+                UILocalNotificationDateInterpretation.absoluteTime,
+          );
+        }
+      }
+    } catch (_) {}
+  }
+
+  /// Ближайшие старты x2-ивентов: предупреждение за 10 минут и сам старт.
+  /// Отменяем только свои id (1000..1099).
+  Future<void> scheduleEventWindows() async {
+    await init();
+    if (!_inited) return;
+    try {
+      for (var id = _eventIdBase; id < _eventIdBase + 100; id++) {
+        await _plugin.cancel(id);
+      }
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      const details = NotificationDetails(
+        android: AndroidNotificationDetails(
+          'events',
+          'События',
+          channelDescription: 'Ивенты x2 и сезонные события',
+          importance: Importance.defaultImportance,
+          priority: Priority.defaultPriority,
+        ),
+      );
+      final upcoming = EventService.instance.upcomingWindows(1);
+      var order = 0;
+      for (final w in upcoming) {
+        final def = EventService.eventDefs[w.id];
+        if (def == null) continue;
+        final emoji = def['emoji']?.toString() ?? '✨';
+        final name = def['name']?.toString() ?? w.id;
+        final desc = def['desc']?.toString() ?? '';
+        final baseId = _eventIdBase + order * 2;
+        order++;
+        final warnAt = w.startMs - 10 * 60 * 1000;
+        if (warnAt > nowMs) {
+          await _plugin.zonedSchedule(
+            baseId,
+            '$emoji Скоро: $name',
+            'Через 10 минут: $desc',
+            _tz(warnAt),
+            details,
+            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+            uiLocalNotificationDateInterpretation:
+                UILocalNotificationDateInterpretation.absoluteTime,
+          );
+        }
+        if (w.startMs > nowMs) {
+          await _plugin.zonedSchedule(
+            baseId + 1,
+            '$emoji $name началось!',
+            desc,
+            _tz(w.startMs),
+            details,
             androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
             uiLocalNotificationDateInterpretation:
                 UILocalNotificationDateInterpretation.absoluteTime,
@@ -110,6 +203,95 @@ class PushNotify {
         uiLocalNotificationDateInterpretation:
             UILocalNotificationDateInterpretation.absoluteTime,
       );
+    } catch (_) {}
+  }
+
+  /// Напоминание «HP восстановлено полностью» на момент полного регена.
+  /// atMs == null или уже наступил — только отмена.
+  Future<void> scheduleHpFull(int? atMs) async {
+    await init();
+    try {
+      await _plugin.cancel(hpFullId);
+      if (!_inited || atMs == null) return;
+      final now = DateTime.now().millisecondsSinceEpoch;
+      if (atMs <= now) return;
+      await _plugin.zonedSchedule(
+        hpFullId,
+        '❤️ HP восстановлено полностью',
+        'Здоровье в норме — можно снова в бой!',
+        _tz(atMs),
+        const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'hp_recovered',
+            'Восстановление HP',
+            channelDescription: 'Когда здоровье восстановилось полностью',
+            importance: Importance.defaultImportance,
+            priority: Priority.defaultPriority,
+          ),
+        ),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+      );
+    } catch (_) {}
+  }
+
+  Future<void> cancelHpFull() async {
+    try {
+      await _plugin.cancel(hpFullId);
+    } catch (_) {}
+  }
+
+  NotificationDetails get _updateDetails => const NotificationDetails(
+        android: AndroidNotificationDetails(
+          'updates',
+          'Обновления игры',
+          channelDescription: 'Вышло обновление игры',
+          importance: Importance.defaultImportance,
+          priority: Priority.defaultPriority,
+        ),
+      );
+
+  /// Сразу показывает уведомление о найденном обновлении — в тот момент,
+  /// когда клиент узнал о новой версии.
+  Future<void> showUpdateAvailable(String tag) async {
+    await init();
+    if (!_inited) return;
+    try {
+      await _plugin.show(
+        updateAvailableId,
+        '🔄 Вышло обновление игры',
+        'Версия $tag — пожалуйста, обновитесь',
+        _updateDetails,
+      );
+    } catch (_) {}
+  }
+
+  /// Напоминание на завтра в 12:00, если обновление отложили.
+  Future<void> scheduleUpdateReminder(String tag) async {
+    await init();
+    if (!_inited) return;
+    try {
+      final now = DateTime.now();
+      var target = DateTime(now.year, now.month, now.day, 12);
+      if (!target.isAfter(now)) target = target.add(const Duration(days: 1));
+      await _plugin.zonedSchedule(
+        updateReminderId,
+        '🔄 Вышло обновление игры',
+        'Версия $tag — пожалуйста, обновитесь при входе в игру',
+        _tz(target.millisecondsSinceEpoch),
+        _updateDetails,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+      );
+    } catch (_) {}
+  }
+
+  Future<void> cancelUpdateReminders() async {
+    try {
+      await _plugin.cancel(updateAvailableId);
+      await _plugin.cancel(updateReminderId);
     } catch (_) {}
   }
 

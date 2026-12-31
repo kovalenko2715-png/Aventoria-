@@ -18,6 +18,7 @@ class UpdateService {
   int _apkSize = 0;
   String? _appVersion;
   String? _minVersion;
+  String notifiedTag = '';
 
   /// Обновление обязательно, если версия релиза ниже version_min.txt.
   bool get updateRequired {

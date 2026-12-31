@@ -119,13 +119,14 @@ class EventService {
   (DateTime, DateTime)? _autoWindow(String id, DateTime now) {
     switch (id) {
       case 'weekend_exp':
-        // Сб 00:00 — Пн 00:00.
-        final daysToSat = (DateTime.saturday - now.weekday) % 7;
+        // Сб 00:00 — Пн 00:00 (включая воскресенье).
+        final daysSinceSat = (now.weekday - DateTime.saturday) % 7;
         final start = DateTime(now.year, now.month, now.day)
-            .add(Duration(days: daysToSat));
-        if (now.isBefore(start)) return null;
+            .subtract(Duration(days: daysSinceSat));
         final end = start.add(const Duration(days: 2));
-        return (start, end);
+        return (now.isBefore(start) || !now.isBefore(end))
+            ? null
+            : (start, end);
       case 'gold_hour':
         final start = DateTime(now.year, now.month, now.day, 21);
         if (now.isBefore(start)) return null;
@@ -199,6 +200,38 @@ class EventService {
       gold *= ((eventDefs[id]!['gold'] as num?)?.toDouble()) ?? 1;
     }
     return (exp: exp, gold: gold);
+  }
+
+  /// Ближайшие старты авто-окон по каждому событию (реальное epoch-время
+  /// в миллисекундах; forced из админки не учитываются) — для push-планировщика.
+  /// Сканируем шагами по 30 минут: для окна в 1 час (gold_hour) этого хватает.
+  List<({String id, int startMs, int endMs})> upcomingWindows(int count) {
+    final now = _now();
+    final offMs = _serverOffset.inMilliseconds;
+    final out = <({String id, int startMs, int endMs})>[];
+    for (final id in eventDefs.keys) {
+      if (autoOff(id)) continue;
+      var prev = _autoWindow(id, now) != null;
+      var t = now;
+      final deadline = now.add(const Duration(days: 400));
+      var found = 0;
+      while (found < count && t.isBefore(deadline)) {
+        t = t.add(const Duration(minutes: 30));
+        final w = _autoWindow(id, t);
+        final active = w != null;
+        if (active && !prev) {
+          out.add((
+            id: id,
+            startMs: w.$1.millisecondsSinceEpoch - offMs,
+            endMs: w.$2.millisecondsSinceEpoch - offMs,
+          ));
+          found++;
+        }
+        prev = active;
+      }
+    }
+    out.sort((a, b) => a.startMs.compareTo(b.startMs));
+    return out;
   }
 
   /// Все окна событий в ближайшие [daysAhead] дней — для строки событий

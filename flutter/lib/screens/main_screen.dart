@@ -62,6 +62,7 @@ class _MainScreenState extends State<MainScreen>
   Timer? _bannerHideTimer;
   List<MapEntry<String, Map<String, dynamic>>> _openWorldBosses = const [];
   bool _bossBannerHidden = false;
+  bool _eventBannerHidden = false;
   List<Map<String, dynamic>> _activeEvents = const [];
   late final AnimationController _runePulse;
 
@@ -130,6 +131,7 @@ class _MainScreenState extends State<MainScreen>
       _openWorldBosses = open;
       _activeEvents = events;
       if (open.isNotEmpty && changed) _bossBannerHidden = false;
+      if (events.isEmpty) _eventBannerHidden = false;
     });
     // Рёв дракона, когда только открылся мирный босс (плашка видна).
     if (open.isNotEmpty && changed && !_bossBannerHidden) {
@@ -268,9 +270,7 @@ class _MainScreenState extends State<MainScreen>
           'hello_${DateTime.now().year}${DateTime.now().month}${DateTime.now().day}_${_player.name}',
           '👋 ${_player.name} вошёл в игру. Добро пожаловать в Aventoria!');
       // Планируем push-уведомления о пробуждении боссов (работают и при закрытой игре).
-      PushNotify.instance.scheduleBossWindows();
-      // Напоминание о ежедневной награде на завтра (после cancelAll боссов).
-      PushNotify.instance.scheduleDailyRewardReminder();
+      unawaited(PushNotify.instance.scheduleAll());
     }
     // Обучение при первом входе: предложение пройти/пропустить.
     // Календарь ежедневки НЕ открываем одновременно с ним — раньше
@@ -490,8 +490,10 @@ class _MainScreenState extends State<MainScreen>
                     top: 70,
                     child: _worldBossBanner(),
                   ),
-                if (_activeEvents.isNotEmpty)
-                  Positioned(
+                if (_activeEvents.isNotEmpty && !_eventBannerHidden)
+                  AnimatedPositioned(
+                    duration: const Duration(milliseconds: 300),
+                    curve: Curves.easeOut,
                     left: w * 0.05,
                     right: w * 0.05,
                     top: _openWorldBosses.isNotEmpty && !_bossBannerHidden
@@ -644,6 +646,13 @@ class _MainScreenState extends State<MainScreen>
                     color: Color(0xFFFFEFA0),
                     fontSize: 12,
                     fontWeight: FontWeight.bold),
+              ),
+            ),
+            GestureDetector(
+              onTap: () => setState(() => _eventBannerHidden = true),
+              child: const Padding(
+                padding: EdgeInsets.only(left: 8),
+                child: Icon(Icons.close, size: 16, color: Colors.white70),
               ),
             ),
           ],

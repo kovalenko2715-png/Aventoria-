@@ -48,6 +48,10 @@ class _TavernScreenState extends State<TavernScreen>
     final buffs = {...(player.data?['tavern_buffs'] as Map<String, dynamic>? ?? const {})};
     buffs[song ? 'active_song_buff' : 'active_food_buff'] = buff;
     await player.replaceField('tavern_buffs', buffs);
+    if (song && item['buff_type']?.toString() == 'regen') {
+      // Пересчитать момент полного HP уже с новым реген-баффом.
+      await player.refreshHp();
+    }
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(

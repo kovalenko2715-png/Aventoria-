@@ -22,6 +22,7 @@ import 'screens/auth_screen.dart';
 import 'screens/main_screen.dart';
 import 'services/audio_manager.dart';
 import 'services/player_repository.dart';
+import 'services/push_notify.dart';
 import 'services/resource_service.dart';
 import 'services/update_service.dart';
 import 'widgets/godot_viewport.dart';
@@ -147,8 +148,14 @@ class _AventoriaAppState extends State<AventoriaApp>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _checkingUpdate) {
-      _checkUpdateResult();
+    if (state == AppLifecycleState.resumed) {
+      // Вернулись в игру: напоминание о полном HP больше не нужно,
+      // реген пересчитается и при неполном HP перепланируется.
+      unawaited(PushNotify.instance.cancelHpFull());
+      unawaited(PlayerRepository.instance.refreshHp());
+      if (_checkingUpdate) {
+        _checkUpdateResult();
+      }
     }
   }
 
@@ -162,6 +169,7 @@ class _AventoriaAppState extends State<AventoriaApp>
       final info = await PackageInfo.fromPlatform();
       if (!UpdateService.isNewer(expected, info.version)) {
         _checkingUpdate = false;
+        unawaited(PushNotify.instance.cancelUpdateReminders());
         await _cleanupStaleUpdateApk();
         return;
       }
@@ -172,274 +180,20 @@ class _AventoriaAppState extends State<AventoriaApp>
     if (!mounted) return;
     final ctx = _navKey.currentContext;
     if (ctx == null) return;
-    showDialog<void>(
-      context: ctx,
-      builder: (dCtx) => AlertDialog(
-        backgroundColor: const Color(0xFF151515),
-        title: const Text('Обновление не установилось',
-            style: TextStyle(color: Colors.white, fontSize: 16)),
-        content: const Text(
-          'Телефон сообщил об установке, но версия игры не изменилась.\n\n'
-          'Можно попробовать ещё раз или открыть страницу релиза в браузере и скачать APK там.\n'
-          'Если установка не проходит поверх — сначала удали игру, потом установи.',
-          style: TextStyle(color: Colors.white70, fontSize: 13),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dCtx),
-            child: const Text('Позже',
-                style: TextStyle(color: Colors.white54)),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.pop(dCtx);
-              launchUrl(Uri.parse(upd.releaseUrl),
-                  mode: LaunchMode.externalApplication);
-            },
-            child: const Text('Открыть страницу релиза',
-                style: TextStyle(color: kRuneBlue)),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.pop(dCtx);
-              _downloadUpdate();
-            },
-            child: const Text('Попробовать ещё раз',
-                style: TextStyle(
-                    color: kGoldColor, fontWeight: FontWeight.bold)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _bootSteps() async {
-    _setLabel('Проверка движка...');
-    await Future<void>.delayed(const Duration(seconds: 1));
-    try {
-      _setLabel('Firebase...');
-      await Firebase.initializeApp().timeout(const Duration(seconds: 20));
-      // Crashlytics: все падения уходят в Firebase Console.
-      FlutterError.onError = FirebaseCrashlytics.instance.recordFlutterFatalError;
-      PlatformDispatcher.instance.onError = (e, st) {
-        FirebaseCrashlytics.instance.recordError(e, st, fatal: true);
-        return true;
-      };
-      // Подписка строго ПОСЛЕ инициализации Firebase, иначе [core/no-app].
-      // Слушатель только маршрутизирует вход/выход. Меню-музыку здесь НЕ
-      // запускаем: она стартует в _enterGame (залогинен) или после входа
-      // с экрана авторизации — только внутри игры, не на загрузке/входе.
-      _authSub = FirebaseAuth.instance.authStateChanges().listen((u) {
-        if (!mounted) return;
-        if (u != _user) {
-          setState(() => _user = u);
-        }
-      });
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _stage = _BootStage.error;
-          _error = 'Firebase: $e';
-        });
-      }
-      return;
-    }
-    await Future.delayed(const Duration(milliseconds: 100));
-    _setLabel('Ресурсы...');
-    await ResourceService.instance.loadLocal();
-    if (!mounted) return;
-    setState(() => _stage = _BootStage.resources);
-    await _handleResources();
-  }
-
-  Future<void> _enterGame() async {
-    _setLabel('Запуск...');
-    final alreadyIn = FirebaseAuth.instance.currentUser != null;
-    if (alreadyIn) {
-      AudioManager.instance.switchToGameMusic();
-    } else {
-      AudioManager.instance.startLoginMusic();
-    }
-    if (mounted) {
-      setState(() {
-        _stage = _BootStage.app;
-      });
-    }
-    _resPoll?.cancel();
-    _resPoll = Timer.periodic(
-        const Duration(minutes: 15), (_) => _checkResourcesSilent());
-    _updPoll = Timer.periodic(
-        const Duration(minutes: 15), (_) => _checkUpdates());
-    _syncUser();
-    _bootTimer?.cancel();
-    await _cleanupStaleUpdateApk();
-    _checkUpdates();
-  }
-
-  /// Пока играешь — сама проверяет GitHub на новые файлы игры
-  /// (картинки предметов из админки и т.п.) и тихо докачивает их.
-  Future<void> _checkResourcesSilent() async {
-    try {
-      await ResourceService.instance.checkRemote();
-      if (!ResourceService.instance.hasRemoteUpdate) return;
-      await ResourceService.instance.download((_, __, ___) {});
-      final ctx = _navKey.currentContext;
-      if (ctx != null && mounted) {
-        ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(
-            content: Text(
-                'Файлы игры обновлены: новые картинки и ресурсы загружены 🎨')));
-      }
-    } catch (_) {
-      // тихо: попробуем в следующий раз
-    }
-  }
-
-  Future<void> _handleResources() async {
-    final ctx = _navKey.currentContext;
-    if (ctx == null) {
-      await _enterGame();
-      return;
-    }
-    var sizeMb = 0;
-    var checked = false;
-    while (!checked) {
-      try {
-        await ResourceService.instance.checkRemote();
-        sizeMb = (ResourceService.instance.latestSize / (1024 * 1024)).round();
-        checked = true;
-      } catch (e) {
-        final retry = await showDialog<bool>(
-          context: ctx,
-          barrierDismissible: false,
-          builder: (ctx) => AlertDialog(
-            backgroundColor: const Color(0xFF151515),
-            title: const Text('Нет связи с сервером',
-                style: TextStyle(color: Colors.white, fontSize: 17)),
-            content: const Text(
-              'Не удалось проверить файлы игры на GitHub.\nПроверь интернет и повтори.',
-              style: TextStyle(color: Colors.white70, fontSize: 13),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Выход',
-                    style: TextStyle(color: Colors.white54)),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Повторить',
-                    style: TextStyle(
-                        color: kGoldColor, fontWeight: FontWeight.bold)),
-              ),
-            ],
-          ),
-        );
-        if (retry != true) {
-          await SystemNavigator.pop();
-          exit(0);
-        }
-      }
-    }
-    if (!ResourceService.instance.installed) {
-      final yes = await showDialog<bool>(
-        context: ctx,
-        barrierDismissible: false,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: const Color(0xFF151515),
-          shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10)),
-          title: const Text('Файлы игры не загружены',
-              style: TextStyle(color: Colors.white, fontSize: 17)),
-          content: Text(
-            'Клиент скачает файлы игры с GitHub:\nМузыка и графика — $sizeMb МБ.\n\nСкачать сейчас?',
-            style: const TextStyle(color: Colors.white70, fontSize: 13),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Нет, выйти',
-                  style: TextStyle(color: Colors.white54)),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Скачать',
-                  style: TextStyle(
-                      color: kGoldColor, fontWeight: FontWeight.bold)),
-            ),
-          ],
-        ),
-      );
-      if (yes != true || !mounted) {
-        await SystemNavigator.pop();
-        exit(0);
-      }
-    } else if (!ResourceService.instance.hasRemoteUpdate) {
-      await _enterGame();
-      return;
-    } else {
-      final yes = await showDialog<bool>(
-        context: ctx,
-        barrierDismissible: false,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: const Color(0xFF151515),
-          shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10)),
-          title: const Text('Файлы игры обновились',
-              style: TextStyle(color: Colors.white, fontSize: 17)),
-          content: Text(
-            'На сервере новая версия файлов игры:\n$sizeMb МБ.\n\nОбновить сейчас? Игра сама скачает и распакует.',
-            style: const TextStyle(color: Colors.white70, fontSize: 13),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Позже',
-                  style: TextStyle(color: Colors.white54)),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Обновить',
-                  style: TextStyle(
-                      color: kGoldColor, fontWeight: FontWeight.bold)),
-            ),
-          ],
-        ),
-      );
-      if (yes != true) {
-        await _enterGame();
-        return;
-      }
-    }
-    await _downloadResources();
-  }
-
-  Future<void> _downloadResources() async {
-    var received = 0, total = 0, bps = 0;
-    StateSetter? dlgSet;
-    final ctx = _navKey.currentContext;
-    if (ctx == null) return;
-    showDialog<void>(
-      context: ctx,
-      barrierDismissible: false,
-      builder: (ctx) {
-        return StatefulBuilder(builder: (ctx2, setDlg) {
-          dlgSet = setDlg;
-          return Dialog(
-            insetPadding: EdgeInsets.zero,
-            backgroundColor: Colors.transparent,
-            child: SizedBox.expand(
-              child: _FullscreenDownload(
-                label: 'Файлы игры',
-                received: received,
-                total: total,
-                bps: bps,
-                rainbow: _rainbowCtrl,
-              ),
-            ),
-          );
-        });
-      },
-    );
+    unawaited(AudioManager.instance.startLoginMusic());
+    _pushUpdateScreen((_) => PopScope(
+          canPop: false,
+          child: StatefulBuilder(builder: (ctx2, setDlg) {
+            dlgSet = setDlg;
+            return _FullscreenDownload(
+              label: 'Файлы игры',
+              received: received,
+              total: total,
+              bps: bps,
+              rainbow: _rainbowCtrl,
+            );
+          }),
+        ));
     var ok = false;
     while (!ok) {
       try {
@@ -507,7 +261,18 @@ class _AventoriaAppState extends State<AventoriaApp>
       final info = await PackageInfo.fromPlatform();
       await UpdateService.instance.checkForUpdate(info.version);
       final upd = UpdateService.instance;
-      if (!mounted || !upd.hasUpdate) return;
+      if (!mounted) return;
+      if (!upd.hasUpdate) {
+        unawaited(PushNotify.instance.cancelUpdateReminders());
+        return;
+      }
+      // Клиент только что узнал об обновлении — сразу оповещаем:
+      // push на телефон сейчас + напоминание на завтра, если отложит.
+      if (upd.notifiedTag != upd.latestTag) {
+        upd.notifiedTag = upd.latestTag;
+        unawaited(PushNotify.instance.showUpdateAvailable(upd.latestTag));
+        unawaited(PushNotify.instance.scheduleUpdateReminder(upd.latestTag));
+      }
       final tag = upd.latestTag;
       final sizeMb = _modSize(upd.apkSize);
       final required = upd.updateRequired;
@@ -547,8 +312,7 @@ class _AventoriaAppState extends State<AventoriaApp>
         barrierDismissible: !required,
         builder: (ctx) => AlertDialog(
           backgroundColor: const Color(0xFF151515),
-          shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: kGoldColor.withOpacity(0.6), width: 1.5)),
           title: Row(
             children: [
               const Icon(Icons.system_update,
@@ -629,30 +393,22 @@ class _AventoriaAppState extends State<AventoriaApp>
       StateSetter? dlgSet;
       final dCtx = _navKey.currentContext;
       if (dCtx == null) return;
-      showDialog<void>(
-        context: dCtx,
-        barrierDismissible: false,
-        builder: (ctx) {
-          return StatefulBuilder(builder: (ctx2, setDlg) {
-            dlgSet = setDlg;
-            return Dialog(
-              insetPadding: EdgeInsets.zero,
-              backgroundColor: Colors.transparent,
-              child: SizedBox.expand(
-                child: _FullscreenDownload(
-                  label: upd.latestTag.isEmpty
-                      ? 'Обновление игры'
-                      : 'Обновление игры ${upd.latestTag}',
-                  received: received,
-                  total: total,
-                  bps: bps,
-                  rainbow: _rainbowCtrl,
-                ),
-              ),
-            );
-          });
-        },
-      );
+      await AudioManager.instance.startLoginMusic();
+      _pushUpdateScreen((_) => PopScope(
+            canPop: false,
+            child: StatefulBuilder(builder: (ctx2, setDlg) {
+              dlgSet = setDlg;
+              return _FullscreenDownload(
+                label: upd.latestTag.isEmpty
+                    ? 'Обновление игры'
+                    : 'Обновление игры ${upd.latestTag}',
+                received: received,
+                total: total,
+                bps: bps,
+                rainbow: _rainbowCtrl,
+              );
+            }),
+          ));
       try {
         await upd.downloadApk((r, t, b) {
           received = r;
@@ -712,6 +468,9 @@ class _AventoriaAppState extends State<AventoriaApp>
     if (doneCtx != null &&
         Navigator.of(doneCtx, rootNavigator: true).canPop()) {
       Navigator.of(doneCtx, rootNavigator: true).pop();
+    }
+    if (FirebaseAuth.instance.currentUser != null) {
+      unawaited(AudioManager.instance.switchToGameMusic());
     }
     final installError = await upd.install(apkFile);
     if (installError.isNotEmpty) {
@@ -843,6 +602,7 @@ class _FullscreenDownload extends StatefulWidget {
 
 class _FullscreenDownloadState extends State<_FullscreenDownload> {
   VideoPlayerController? _ctrl;
+  bool _videoShown = false;
 
   @override
   void initState() {
@@ -854,6 +614,7 @@ class _FullscreenDownloadState extends State<_FullscreenDownload> {
       ctrl.setLooping(true);
       ctrl.setVolume(0); // звука нет: поверх играет музыка игры
       ctrl.play();
+      _videoShown = true;
       setState(() {});
     }, onError: (_) {});
   }
@@ -888,19 +649,23 @@ class _FullscreenDownloadState extends State<_FullscreenDownload> {
     return Stack(
       fit: StackFit.expand,
       children: [
+        Image.asset('assets/logo.png', fit: BoxFit.cover),
         if (ctrl != null && ctrl.value.isInitialized)
-          SizedBox.expand(
-            child: FittedBox(
-              fit: BoxFit.cover,
-              child: SizedBox(
-                width: ctrl.value.size.width,
-                height: ctrl.value.size.height,
-                child: VideoPlayer(ctrl),
+          AnimatedOpacity(
+            opacity: _videoShown ? 1 : 0,
+            duration: const Duration(milliseconds: 500),
+            curve: Curves.easeOut,
+            child: SizedBox.expand(
+              child: FittedBox(
+                fit: BoxFit.cover,
+                child: SizedBox(
+                  width: ctrl.value.size.width,
+                  height: ctrl.value.size.height,
+                  child: VideoPlayer(ctrl),
+                ),
               ),
             ),
-          )
-        else
-          Image.asset('assets/logo.png', fit: BoxFit.cover),
+          ),
         Container(color: Colors.black.withOpacity(0.45)),
         Positioned(
           left: 24,

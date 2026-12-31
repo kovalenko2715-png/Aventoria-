@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../main.dart';
 import '../services/battle_engine.dart';
 import '../services/player_repository.dart';
+import '../services/push_notify.dart';
 import '../services/resource_service.dart';
 import '../services/world_boss_service.dart';
 import '../widgets/game_image.dart';
@@ -49,6 +50,7 @@ class _WorldBossBattleScreenState extends State<WorldBossBattleScreen> {
   void initState() {
     super.initState();
     _myUid = PlayerRepository.instance.uid;
+    unawaited(PushNotify.instance.cancelHpFull());
     final bossId = _room?['boss_id']?.toString() ?? '';
     _artId = _bossArt[bossId] ?? '';
     _listen();

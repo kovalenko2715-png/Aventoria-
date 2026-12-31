@@ -139,6 +139,36 @@ void main() {
       expect(CombatService.previewCurrentHp(data, 200, nowMs), 150);
     });
 
+    test('hpFullAtMs: момент полного HP с реген-баффом и без', () {
+      const t0 = 1700000000000;
+      final data = <String, dynamic>{
+        'hp': 50,
+        'hp_at': Timestamp.fromMillisecondsSinceEpoch(t0),
+      };
+      // Без баффа: нужно 150 HP при 200/30мин -> 22.5 мин
+      expect(CombatService.hpFullAtMs(data, 200, t0), t0 + 1350000);
+      // С реген-Now expires_at (сек) как в сохранённом баффе.
+      final withBuff = <String, dynamic>{
+        ...data,
+        'tavern_buffs': {
+          'active_song_buff': {
+            'buff_type': 'regen',
+            'buff_value': 5,
+            'expires_at': (t0 + 300000) ~/ 1000,
+          },
+        },
+      };
+      // 5 мин x2 (66.7 HP) + оставшиеся 83.3 базовой скоростью (12.5 мин)
+      expect(CombatService.hpFullAtMs(withBuff, 200, t0), t0 + 1050000);
+      // Уже полное — null.
+      expect(
+          CombatService.hpFullAtMs(
+              {'hp': 200, 'hp_at': Timestamp.fromMillisecondsSinceEpoch(t0)},
+              200,
+              t0),
+          isNull);
+    });
+
     test('не превышает максимум и не уходит ниже нуля', () {
       expect(
         CombatService.previewCurrentHp(doc(190, nowMs - 3600000), 200, nowMs),

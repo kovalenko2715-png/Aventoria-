@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../main.dart';
 import '../services/battle_engine.dart';
 import '../services/player_repository.dart';
+import '../services/push_notify.dart';
 import '../services/pvp_service.dart';
 import '../services/resource_service.dart';
 import '../widgets/game_image.dart';
@@ -42,6 +43,7 @@ class _PvpBattleScreenState extends State<PvpBattleScreen> {
     super.initState();
     _myUid = PlayerRepository.instance.uid;
     unawaited(_pvp.syncOffset());
+    unawaited(PushNotify.instance.cancelHpFull());
     _listen();
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       final deadline =
