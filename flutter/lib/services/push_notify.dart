@@ -1,4 +1,8 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
@@ -36,6 +40,20 @@ class PushNotify {
           AndroidFlutterLocalNotificationsPlugin>();
       // Android 13+ спрашивает разрешение; на старых — просто ок.
       await impl?.requestNotificationsPermission();
+      // Точные алармы: один раз просим доступ (открывает системный экран),
+      // дальше не дёргаем. Без него _zoned упадёт в inexact-фолбэк.
+      try {
+        final canExact =
+            await impl?.canScheduleExactNotifications() ?? true;
+        if (!canExact) {
+          final docs = await getApplicationDocumentsDirectory();
+          final marker = File('${docs.path}/exact_alarm_asked.txt');
+          if (!await marker.exists()) {
+            await marker.writeAsString('1');
+            await impl?.requestExactAlarmsPermission();
+          }
+        }
+      } catch (_) {}
       // Канал создаётся плагином автоматически по AndroidNotificationDetails,
       // отдельный createChannel в 17.x не нужен.
       _inited = true;
@@ -44,12 +62,42 @@ class PushNotify {
     }
   }
 
-  /// Все семейства последовательно: боссы -> ивенты -> ежедневка.
+  /// Все семейства последовательно: ежедневка -> боссы -> событийные
+  /// боссы -> ивенты. Ежедневка первой — она одна и самая скорая.
   Future<void> scheduleAll() async {
+    await scheduleDailyRewardReminder();
     await scheduleBossWindows();
     await scheduleEventBossWindows();
     await scheduleEventWindows();
-    await scheduleDailyRewardReminder();
+  }
+
+  /// zonedSchedule с точным алармом; если точные запрещены системой —
+  /// падаем в inexact, чтобы уведомления не терялись совсем.
+  Future<void> _zoned(int id, String title, String body, int atMs,
+      NotificationDetails details) async {
+    try {
+      await _plugin.zonedSchedule(
+        id,
+        title,
+        body,
+        _tz(atMs),
+        details,
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+      );
+    } on PlatformException {
+      await _plugin.zonedSchedule(
+        id,
+        title,
+        body,
+        _tz(atMs),
+        details,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+      );
+    }
   }
 
   /// Событийные боссы по своим датам из bossesEvent: предупреждение
@@ -58,7 +106,7 @@ class PushNotify {
     await init();
     if (!_inited) return;
     try {
-      for (var id = _eventBossIdBase; id < _eventBossIdBase + 100; id++) {
+      for (var id = _eventBossIdBase; id < _eventBossIdBase + 20; id++) {
         await _plugin.cancel(id);
       }
       final nowMs = DateTime.now().millisecondsSinceEpoch;
@@ -90,28 +138,13 @@ class PushNotify {
         idx++;
         final warnAt = window.$1 - 5 * 60 * 1000;
         if (warnAt > nowMs) {
-          await _plugin.zonedSchedule(
-            baseId,
-            '$icon Событийный босс скоро!',
-            '$name появится через 5 минут$locPart. Готовься!',
-            _tz(warnAt),
-            details,
-            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-            uiLocalNotificationDateInterpretation:
-                UILocalNotificationDateInterpretation.absoluteTime,
-          );
+          await _zoned(baseId, '$icon Событийный босс скоро!',
+              '$name появится через 5 минут$locPart. Готовься!',
+              warnAt, details);
         }
         if (window.$1 > nowMs) {
-          await _plugin.zonedSchedule(
-            baseId + 1,
-            '$icon Событийный босс: $name!',
-            '$name уже здесь$locPart. В бой!',
-            _tz(window.$1),
-            details,
-            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-            uiLocalNotificationDateInterpretation:
-                UILocalNotificationDateInterpretation.absoluteTime,
-          );
+          await _zoned(baseId + 1, '$icon Событийный босс: $name!',
+              '$name уже здесь$locPart. В бой!', window.$1, details);
         }
       }
     } catch (_) {}
@@ -144,7 +177,7 @@ class PushNotify {
     await init();
     if (!_inited) return;
     try {
-      for (var id = _bossIdBase; id < _bossIdBase + 100; id++) {
+      for (var id = _bossIdBase; id < _bossIdBase + 40; id++) {
         await _plugin.cancel(id);
       }
       final now = DateTime.now().millisecondsSinceEpoch;
@@ -181,27 +214,13 @@ class PushNotify {
           final baseId = _bossIdBase + bossIdx * 10 + w * 2;
           final warnAt = start - 5 * 60 * 1000;
           if (warnAt > now) {
-            await _plugin.zonedSchedule(
-              baseId,
-              '⚔️ Мировой босс скоро!',
-              '$name пробудится через 5 минут$locPart. Готовься!',
-              _tz(warnAt),
-              details,
-              androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-              uiLocalNotificationDateInterpretation:
-                  UILocalNotificationDateInterpretation.absoluteTime,
-            );
+            await _zoned(baseId, '⚔️ Мировой босс скоро!',
+                '$name пробудится через 5 минут$locPart. Готовься!',
+                warnAt, details);
           }
-          await _plugin.zonedSchedule(
-            baseId + 1,
-            '🔥 Босс пробуждается!',
-            '$name вышел на охоту$locPart. Успей вступить!',
-            _tz(start),
-            details,
-            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-            uiLocalNotificationDateInterpretation:
-                UILocalNotificationDateInterpretation.absoluteTime,
-          );
+          await _zoned(baseId + 1, '🔥 Босс пробуждается!',
+              '$name вышел на охоту$locPart. Успей вступить!',
+              start, details);
         }
       }
     } catch (_) {}
@@ -213,7 +232,7 @@ class PushNotify {
     await init();
     if (!_inited) return;
     try {
-      for (var id = _eventIdBase; id < _eventIdBase + 100; id++) {
+      for (var id = _eventIdBase; id < _eventIdBase + 20; id++) {
         await _plugin.cancel(id);
       }
       final nowMs = DateTime.now().millisecondsSinceEpoch;
@@ -238,28 +257,12 @@ class PushNotify {
         order++;
         final warnAt = w.startMs - 10 * 60 * 1000;
         if (warnAt > nowMs) {
-          await _plugin.zonedSchedule(
-            baseId,
-            '$emoji Скоро: $name',
-            'Через 10 минут: $desc',
-            _tz(warnAt),
-            details,
-            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-            uiLocalNotificationDateInterpretation:
-                UILocalNotificationDateInterpretation.absoluteTime,
-          );
+          await _zoned(baseId, '$emoji Скоро: $name',
+              'Через 10 минут: $desc', warnAt, details);
         }
         if (w.startMs > nowMs) {
-          await _plugin.zonedSchedule(
-            baseId + 1,
-            '$emoji $name началось!',
-            desc,
-            _tz(w.startMs),
-            details,
-            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-            uiLocalNotificationDateInterpretation:
-                UILocalNotificationDateInterpretation.absoluteTime,
-          );
+          await _zoned(baseId + 1, '$emoji $name началось!', desc,
+              w.startMs, details);
         }
       }
     } catch (_) {}
@@ -274,11 +277,11 @@ class PushNotify {
       var target = DateTime(now.year, now.month, now.day, 12);
       if (!target.isAfter(now)) target = target.add(const Duration(days: 1));
       await _plugin.cancel(dailyReminderId);
-      await _plugin.zonedSchedule(
+      await _zoned(
         dailyReminderId,
         '🎁 Ежедневная награда ждёт!',
         'Заходи в Aventoria — забери золото и руны за сегодня!',
-        _tz(target.millisecondsSinceEpoch),
+        target.millisecondsSinceEpoch,
         const NotificationDetails(
           android: AndroidNotificationDetails(
             'daily_reward',
@@ -288,9 +291,6 @@ class PushNotify {
             priority: Priority.defaultPriority,
           ),
         ),
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        uiLocalNotificationDateInterpretation:
-            UILocalNotificationDateInterpretation.absoluteTime,
       );
     } catch (_) {}
   }
@@ -304,11 +304,11 @@ class PushNotify {
       if (!_inited || atMs == null) return;
       final now = DateTime.now().millisecondsSinceEpoch;
       if (atMs <= now) return;
-      await _plugin.zonedSchedule(
+      await _zoned(
         hpFullId,
         '❤️ HP восстановлено полностью',
         'Здоровье в норме — можно снова в бой!',
-        _tz(atMs),
+        atMs,
         const NotificationDetails(
           android: AndroidNotificationDetails(
             'hp_recovered',
@@ -318,9 +318,6 @@ class PushNotify {
             priority: Priority.defaultPriority,
           ),
         ),
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        uiLocalNotificationDateInterpretation:
-            UILocalNotificationDateInterpretation.absoluteTime,
       );
     } catch (_) {}
   }
@@ -364,15 +361,12 @@ class PushNotify {
       final now = DateTime.now();
       var target = DateTime(now.year, now.month, now.day, 12);
       if (!target.isAfter(now)) target = target.add(const Duration(days: 1));
-      await _plugin.zonedSchedule(
+      await _zoned(
         updateReminderId,
         '🔄 Вышло обновление игры',
         'Версия $tag — пожалуйста, обновитесь при входе в игру',
-        _tz(target.millisecondsSinceEpoch),
+        target.millisecondsSinceEpoch,
         _updateDetails,
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        uiLocalNotificationDateInterpretation:
-            UILocalNotificationDateInterpretation.absoluteTime,
       );
     } catch (_) {}
   }

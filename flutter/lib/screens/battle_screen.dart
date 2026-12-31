@@ -8,7 +8,9 @@ import '../main.dart';
 import '../services/audio_manager.dart';
 import '../services/battle_engine.dart';
 import '../services/combat_service.dart';
+import '../services/items_catalog.dart';
 import '../services/player_repository.dart';
+import '../services/push_notify.dart';
 import '../services/push_notify.dart';
 import '../services/quest_service.dart';
 import '../services/resource_service.dart';
@@ -44,6 +46,7 @@ class _BattleScreenState extends State<BattleScreen> {
                 PlayerRepository.instance.data));
     _engine.addListener(_onEngineChanged);
     AudioManager.instance.startBattleMusic();
+    unawaited(PushNotify.instance.cancelHpFull());
     unawaited(PushNotify.instance.cancelHpFull());
     if (PlayerRepository.instance.currentHp <= 0) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -152,6 +155,87 @@ class _BattleScreenState extends State<BattleScreen> {
       }
     }
     return null;
+  }
+
+  Widget _quickSlotsRow() {
+    final equipment =
+        PlayerRepository.instance.data?['equipment'] as Map<String, dynamic>? ??
+            const {};
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        for (var i = 0; i < 4; i++)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 3),
+            child: GestureDetector(
+              onTap: equipment['quick$i'] is Map
+                  ? () => _useQuickSlot(i)
+                  : null,
+              child: Container(
+                width: 38,
+                height: 38,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  border:
+                      Border.all(color: kGoldColor.withOpacity(0.45)),
+                  borderRadius: BorderRadius.circular(8),
+                  color: const Color(0x33221D18),
+                ),
+                child: equipment['quick$i'] is Map
+                    ? _quickIcon(equipment['quick$i'] as Map)
+                    : const SizedBox.shrink(),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _quickIcon(Map raw) {
+    final e = raw.cast<String, dynamic>();
+    final icon = e['icon']?.toString() ?? '';
+    if (icon.startsWith('http')) {
+      return GameImage(icon, width: 30, height: 30, fit: BoxFit.contain);
+    }
+    return Text(icon.isEmpty ? '🧪' : icon,
+        style: const TextStyle(fontSize: 18));
+  }
+
+  Future<void> _useQuickSlot(int qi) async {
+    final player = PlayerRepository.instance;
+    final equipment =
+        Map<String, dynamic>.from(player.data?['equipment'] ?? const {});
+    final raw = equipment['quick$qi'];
+    if (raw is! Map) return;
+    final entry = raw.cast<String, dynamic>();
+    final info =
+        ItemsCatalog.instance.itemById(entry['id']?.toString() ?? '');
+    final bonuses = ((info['bonuses'] as Map?) ??
+            (entry['bonuses'] as Map?) ??
+            const {})
+        .cast<String, dynamic>();
+    final heal = (bonuses['hp_restore'] as num?)?.toInt() ?? 0;
+    if (heal <= 0) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
+              '«${info['name'] ?? entry['name'] ?? 'Предмет'}» используется вне боя')));
+      return;
+    }
+    final qty = (entry['quantity'] as num?)?.toInt() ?? 1;
+    if (qty <= 1) {
+      equipment.remove('quick$qi');
+    } else {
+      equipment['quick$qi'] = {...entry, 'quantity': qty - 1};
+    }
+    await player.replaceEquipment(equipment);
+    final f = _engine.player;
+    final newHp = f.hp + heal > f.maxHp ? f.maxHp : f.hp + heal;
+    f.hp = newHp;
+    if (!mounted) return;
+    setState(() {});
+    ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('🧪 +$heal HP')));
   }
 
   Future<void> _grantRewards() async {
@@ -659,6 +743,8 @@ class _BattleScreenState extends State<BattleScreen> {
                   () => _engine.toggleDefense(part)),
           ],
         ),
+        const SizedBox(height: 8),
+        _quickSlotsRow(),
         const SizedBox(height: 10),
         Center(
           child: SizedBox(

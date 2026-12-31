@@ -9,6 +9,12 @@ import '../widgets/game_image.dart';
 import '../widgets/doll_panel.dart';
 import '../widgets/module_window.dart';
 
+int _findIndex(List<dynamic> inv, dynamic instance, int fallback) {
+  final idx = inv.indexOf(instance);
+  if (idx >= 0) return idx;
+  return (fallback >= 0 && fallback < inv.length) ? fallback : -1;
+}
+
 Map<String, dynamic> _asStringMap(dynamic v) {
   if (v is Map<String, dynamic>) return v;
   if (v is Map) return v.cast<String, dynamic>();
@@ -111,23 +117,33 @@ class InventoryScreen extends StatelessWidget {
     return true;
   }
 
-  List<dynamic> _inventoryWithout(List<dynamic> inv, int index, int count) {
+  List<dynamic> _inventoryWithout(
+      List<dynamic> inv, int index, int count, dynamic instance) {
+    final resolved = _findIndex(inv, instance, index);
+    if (resolved < 0) return inv;
     final entry =
-        (inv[index] as Map<String, dynamic>? ?? const {}).cast<String, dynamic>();
+        (inv[resolved] as Map<String, dynamic>? ?? const {}).cast<String, dynamic>();
     final qty = (entry['quantity'] as num?)?.toInt() ?? 1;
     final newInv = List<dynamic>.from(inv);
     if (qty - count <= 0) {
-      newInv.removeAt(index);
+      newInv.removeAt(resolved);
     } else {
-      newInv[index] = {...entry, 'quantity': qty - count};
+      newInv[resolved] = {...entry, 'quantity': qty - count};
     }
     return newInv;
   }
 
-  Future<void> _consumeItem(
-      BuildContext context, int index, Map<String, dynamic> info) async {
+  Future<void> _consumeItem(BuildContext context, int index,
+      Map<String, dynamic> info, dynamic instance) async {
     final player = PlayerRepository.instance;
-    final inv = _inventoryWithout(player.inventory, index, 1);
+    if (_findIndex(player.inventory, instance, index) < 0) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Предмета уже нет в инвентаре')));
+      }
+      return;
+    }
+    final inv = _inventoryWithout(player.inventory, index, 1, instance);
     await player.replaceInventory(inv);
     final bonuses = info['bonuses'] as Map<dynamic, dynamic>? ?? const {};
     final heal = (bonuses['hp_restore'] as num?)?.toInt() ?? 0;
@@ -139,12 +155,20 @@ class InventoryScreen extends StatelessWidget {
     }
   }
 
-  Future<void> _placeInQuickSlot(
-      BuildContext context, int index, Map<String, dynamic> info) async {
+  Future<void> _placeInQuickSlot(BuildContext context, int index,
+      Map<String, dynamic> info, dynamic instance) async {
     final player = PlayerRepository.instance;
+    final resolved = _findIndex(player.inventory, instance, index);
+    if (resolved < 0) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Предмета уже нет в инвентаре')));
+      }
+      return;
+    }
     final equipment =
         Map<String, dynamic>.from(player.data?['equipment'] ?? const {});
-    final entry = (player.inventory[index] as Map<String, dynamic>? ?? const {})
+    final entry = (player.inventory[resolved] as Map<String, dynamic>? ?? const {})
         .cast<String, dynamic>();
     String? target;
     for (var i = 0; i < 4; i++) {
@@ -239,7 +263,9 @@ class InventoryScreen extends StatelessWidget {
     if (previous != null && previous is Map<String, dynamic>) {
       newInv.add(previous);
     }
-    newInv.removeAt(index);
+    // Индекс из диалога мог устареть — снимаем именно этот предмет.
+    final removeIdx = _findIndex(newInv, instance, index);
+    if (removeIdx >= 0) newInv.removeAt(removeIdx);
     await player.replaceInventory(newInv);
     await player.replaceEquipment(equipment);
     if (context.mounted) {
@@ -259,9 +285,11 @@ class InventoryScreen extends StatelessWidget {
     await player.replaceEquipment(equipment);
   }
 
-  Future<void> _drop(BuildContext context, int index) async {
+  Future<void> _drop(
+      BuildContext context, int index, dynamic instance) async {
     final player = PlayerRepository.instance;
-    final inv = _inventoryWithout(player.inventory, index, 1);
+    if (_findIndex(player.inventory, instance, index) < 0) return;
+    final inv = _inventoryWithout(player.inventory, index, 1, instance);
     await player.replaceInventory(inv);
   }
 
@@ -605,8 +633,10 @@ class InventoryScreen extends StatelessWidget {
                               fontStyle: FontStyle.italic)),
                     ],
                     const SizedBox(height: 12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 10,
+                      runSpacing: 8,
                       children: [
                         if (equipped)
                           _detailButton('СНЯТЬ', () {
@@ -633,22 +663,21 @@ class InventoryScreen extends StatelessWidget {
                                 : () {
                                     Navigator.pop(ctx);
                                     _consumeItem(
-                                        context, index, info);
+                                        context, index, info, instance);
                                   }),
-                          if (type == 'consumable' &&
-                              !bonuses.containsKey('hp_restore'))
+                          if (type == 'consumable')
                             _detailButton('В СЛОТ', index == null
                                 ? null
                                 : () {
                                     Navigator.pop(ctx);
                                     _placeInQuickSlot(
-                                        context, index, info);
+                                        context, index, info, instance);
                                   }),
                           _detailButton('ВЫБРОСИТЬ', index == null
                               ? null
                               : () {
                                   Navigator.pop(ctx);
-                                  _drop(context, index);
+                                  _drop(context, index, instance);
                                 }),
                         ],
                         const SizedBox(width: 10),
