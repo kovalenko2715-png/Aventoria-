@@ -26,6 +26,30 @@ class PvpService {
 
   FirebaseFirestore get _db => FirebaseFirestore.instance;
 
+  Timer? _arenaHeartbeat;
+
+  // --- Серверное время для дедлайнов ходов (не зависит от часов устройства) ---
+  Duration _serverOffset = Duration.zero;
+  bool _offsetSynced = false;
+
+  int serverNowMs() =>
+      DateTime.now().add(_serverOffset).millisecondsSinceEpoch;
+
+  Future<void> syncOffset() async {
+    if (_offsetSynced) return;
+    _offsetSynced = true;
+    final uid = PlayerRepository.instance.uid;
+    if (uid == null) return;
+    try {
+      final ref = _db.collection('users').doc(uid);
+      final before = DateTime.now();
+      await ref.update({'_srv_ping': FieldValue.serverTimestamp()});
+      final snap = await ref.get();
+      final ts = snap.data()?['_srv_ping'];
+      if (ts is Timestamp) _serverOffset = ts.toDate().difference(before);
+    } catch (_) {}
+  }
+
   // ─── ПРИСУТСТВИЕ В АРЕНЕ ─────────────────────────────────────────────
 
   Future<void> enterArena() async {
@@ -40,9 +64,20 @@ class PvpService {
       'rating': myRating,
       'since': DateTime.now().millisecondsSinceEpoch,
     });
+    // Сердцебиение: пока стоим в арене, обновляем since, чтобы список
+    // не показывал тех, кто давно закрыл игру (см. фильтр в arenaPlayers).
+    _arenaHeartbeat?.cancel();
+    _arenaHeartbeat = Timer.periodic(const Duration(seconds: 60), (_) async {
+      try {
+        await _db.collection('arena').doc(uid).update({
+          'since': DateTime.now().millisecondsSinceEpoch,
+        });
+      } catch (_) {}
+    });
   }
 
   Future<void> leaveArena() async {
+    _arenaHeartbeat?.cancel();
     final player = PlayerRepository.instance;
     final uid = player.uid;
     if (uid == null) return;
@@ -129,10 +164,13 @@ class PvpService {
     }
   }
 
-  Future<void> respondChallenge(String challengeId, bool accept) async {
+  /// true — вызов реально принят (только тогда вызывающий экран создаёт бой).
+  /// false — отклонён/не принят внутри транзакции (нет золота, 0 HP, протух).
+  Future<bool> respondChallenge(String challengeId, bool accept) async {
     final myUid = PlayerRepository.instance.uid;
-    if (myUid == null) return;
+    if (myUid == null) return false;
     final ref = _db.collection('pvp_challenges').doc(challengeId);
+    var accepted = false;
     await _db.runTransaction((tx) async {
       final snap = await tx.get(ref);
       final c = snap.data();
@@ -182,7 +220,9 @@ class PvpService {
             {'gold': FieldValue.increment(bet)});
       }
       tx.update(ref, {'status': accept ? 'accepted' : 'declined'});
+      accepted = accept;
     });
+    return accepted;
   }
 
   /// Живой поток вызовов, адресованных мне (их надо принять/отклонить).
@@ -204,10 +244,15 @@ class PvpService {
   Stream<List<MapEntry<String, Map<String, dynamic>>>> arenaPlayers() => _db
       .collection('arena')
       .snapshots()
-      .map((s) => [
-            for (final d in s.docs)
+      .map((s) {
+        // Только свежие presence: heartbeat раз в минуту, старше 3 минут — призрак.
+        final cutoff = DateTime.now().millisecondsSinceEpoch - 3 * 60 * 1000;
+        return [
+          for (final d in s.docs)
+            if (((d.data()['since'] as num?)?.toInt() ?? 0) > cutoff)
               MapEntry(d.id, Map<String, dynamic>.from(d.data())),
-          ])
+        ];
+      })
       .handleError((_) => <MapEntry<String, Map<String, dynamic>>>[]);
 
   // ─── БОЙ ─────────────────────────────────────────────────────────────
@@ -270,6 +315,21 @@ class PvpService {
     final fromUid = challenge['from_uid']?.toString() ?? '';
     if (myUid == null || fromUid.isEmpty) return null;
 
+    // Бой создаёт только принявший и только если вызов ещё accepted:
+    // защита от создания боя после внутреннего отказа (нет золота / 0 HP)
+    // и от дублей при повторных срабатываниях.
+    await syncOffset();
+    final challengeId = challenge['id']?.toString() ?? '';
+    if (challengeId.isNotEmpty) {
+      try {
+        final cs =
+            await _db.collection('pvp_challenges').doc(challengeId).get();
+        if (cs.data()?['status']?.toString() != 'accepted') return null;
+        final existing = await findBattleByChallenge(challengeId);
+        if (existing != null) return existing.key;
+      } catch (_) {}
+    }
+
     // Читаем статы/шмот вызвавшего — обоим рисуется кукла со шмотом.
     Map<String, dynamic> foeCombat;
     try {
@@ -279,8 +339,9 @@ class PvpService {
       foeCombat = _combatFromUserDoc(const {});
     }
 
-    final now = DateTime.now().millisecondsSinceEpoch;
+    final now = serverNowMs();
     final battle = {
+      'challenge_id': challengeId,
       'ps': [fromUid, myUid], // ps[0] бьёт первым в чётных раундах
       'combat': {
         fromUid: foeCombat,
@@ -322,6 +383,7 @@ class PvpService {
   Future<void> submitSelection({
     required String battleId,
     required String uid,
+    required int round,
     required String atk,
     String atk2 = '',
     required Set<String> def,
@@ -329,6 +391,7 @@ class PvpService {
     final ref = _db.collection('pvp_battles').doc(battleId);
     await ref.set({
       'sels.$uid': {
+        'r': round,
         'atk': atk,
         if (atk2.isNotEmpty) 'atk2': atk2,
         'def': def.toList(),
@@ -340,6 +403,7 @@ class PvpService {
   /// Пытается рассчитать раунд — транзакцией, чтобы оба клиента
   /// не записали разный результат. true — расчёт прошёл (не важно кто).
   Future<bool> resolveIfReady(String battleId, String myUid) async {
+    await syncOffset();
     final ref = _db.collection('pvp_battles').doc(battleId);
     var resolved = false;
     await _db.runTransaction((tx) async {
@@ -351,7 +415,7 @@ class PvpService {
       if (ps.length < 2 || !ps.contains(myUid)) return;
       final ready = Map<String, dynamic>.from(
           b['ready'] as Map<String, dynamic>? ?? const {});
-      final now = DateTime.now().millisecondsSinceEpoch;
+      final now = serverNowMs();
       final deadline = (b['turn_deadline'] as num?)?.toInt() ?? 0;
 
       final bothReady = ready[ps[0]] == true && ready[ps[1]] == true;
@@ -372,10 +436,16 @@ class PvpService {
       final sels = <String, Map<String, dynamic>>{};
       final parts = attackParts.keys.toList();
       final seed = (b['round_seed'] as num?)?.toInt() ?? 1;
+      final curRound = (b['round'] as num?)?.toInt() ?? 0;
       for (final uid in ps) {
         final raw = selsRaw[uid];
-        if (raw is Map) {
-          sels[uid] = Map<String, dynamic>.from(raw);
+        final selMap =
+            raw is Map ? Map<String, dynamic>.from(raw) : null;
+        final selRound = (selMap?['r'] as num?)?.toInt();
+        // Поздний сабмит прошлого раунда не должен уезжать в следующий;
+        // старые бои без поля r принимаем как раньше (совместимость).
+        if (selMap != null && (selRound == null || selRound == curRound)) {
+          sels[uid] = selMap;
         } else {
           // Молчун (время вышло) — случайный удар, защиты нет (пропуск, как в БК).
           final idx = ps.indexOf(uid);
@@ -575,6 +645,95 @@ class PvpService {
       });
     }
     d['hp'] = max(0, ((d['hp'] as num?)?.toInt() ?? 0) - dmg.round());
+  }
+
+  /// Ищет уже созданный бой по вызову: (id боя, статус) или null.
+  /// Бой создаёт принявший; вызвавший только находит его здесь.
+  Future<MapEntry<String, String>?> findBattleByChallenge(
+      String challengeId) async {
+    if (challengeId.isEmpty) return null;
+    try {
+      final q = await _db
+          .collection('pvp_battles')
+          .where('challenge_id', isEqualTo: challengeId)
+          .limit(1)
+          .get();
+      if (q.docs.isEmpty) return null;
+      final d = q.docs.first;
+      return MapEntry(d.id, d.data()['status']?.toString() ?? '');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Дозабор наград за завершённые мои бои (заодно пишется остаток HP):
+  /// закрыл игру до финиша — награда не потеряна.
+  Future<void> claimFinishedBattles() async {
+    final uid = PlayerRepository.instance.uid;
+    if (uid == null) return;
+    try {
+      final userSnap = await _db.collection('users').doc(uid).get();
+      final claimed = Map<String, dynamic>.from(
+          userSnap.data()?['pvp_rewarded'] as Map<dynamic, dynamic>? ??
+              const {});
+      final snap = await _db
+          .collection('pvp_battles')
+          .where('ps', arrayContains: uid)
+          .where('status', isEqualTo: 'finished')
+          .limit(10)
+          .get();
+      for (final d in snap.docs) {
+        if (claimed[d.id] == true) continue;
+        await grantRewards(d.id);
+      }
+    } catch (_) {}
+  }
+
+  /// Чистка брошенных вызовов старше 10 минут: pending — возврат ставки
+  /// вызвавшему; accepted без созданного боя — возврат обоим.
+  Future<void> sweepAbandonedChallenges() async {
+    await syncOffset();
+    final uid = PlayerRepository.instance.uid;
+    if (uid == null) return;
+    try {
+      final nowMs = serverNowMs();
+      final mine = await _db
+          .collection('pvp_challenges')
+          .where('from_uid', isEqualTo: uid)
+          .limit(20)
+          .get();
+      for (final d in mine.docs) {
+        final c = d.data();
+        final status = c['status']?.toString() ?? '';
+        if (status != 'pending' && status != 'accepted') continue;
+        final created = c['created_at'] as Timestamp?;
+        if (created == null) continue;
+        if (nowMs - created.toDate().millisecondsSinceEpoch <=
+            10 * 60 * 1000) {
+          continue;
+        }
+        if (status == 'accepted') {
+          final battle = await findBattleByChallenge(d.id);
+          if (battle != null) continue;
+        }
+        final bet = (c['bet'] as num?)?.toInt() ?? 0;
+        final toUid = c['to_uid']?.toString() ?? '';
+        await _db.runTransaction((tx) async {
+          final ref = _db.collection('pvp_challenges').doc(d.id);
+          final s = await tx.get(ref);
+          if (s.data()?['status']?.toString() != status) return;
+          if (bet > 0) {
+            tx.update(_db.collection('users').doc(uid),
+                {'gold': FieldValue.increment(bet)});
+            if (status == 'accepted' && toUid.isNotEmpty && toUid != uid) {
+              tx.update(_db.collection('users').doc(toUid),
+                  {'gold': FieldValue.increment(bet)});
+            }
+          }
+          tx.update(ref, {'status': 'expired'});
+        });
+      }
+    } catch (_) {}
   }
 
   // ─── НАГРАДЫ ПОСЛЕ БОЯ ───────────────────────────────────────────────

@@ -55,6 +55,8 @@ class _ArenaScreenState extends State<ArenaScreen> {
     super.initState();
     // Пока открыта арена — следим за своими вызовами: приняли / отклонили.
     _outSub = _pvp.myOutgoingChallenges().listen(_onOutgoing);
+    unawaited(_pvp.claimFinishedBattles());
+    unawaited(_pvp.sweepAbandonedChallenges());
   }
 
   @override
@@ -68,6 +70,7 @@ class _ArenaScreenState extends State<ArenaScreen> {
       final c = d.data();
       final status = c['status']?.toString() ?? '';
       if (status == 'accepted' && _handledChallenges.add(d.id)) {
+        c['id'] = d.id;
         _startAcceptedBattle(c);
         return;
       }
@@ -83,16 +86,35 @@ class _ArenaScreenState extends State<ArenaScreen> {
   Future<void> _startAcceptedBattle(Map<String, dynamic> challenge) async {
     if (battleActive) return;
     battleActive = true;
-    final battleId = await _pvp.createBattle(challenge);
+    final challengeId = challenge['id']?.toString() ?? '';
+    // Бой создаёт принявший вызов; вызвавший только находит его по вызову
+    // (создание боя с обеих сторон давало дубль и бой «сам с собой»).
+    String? battleId;
+    for (var attempt = 0; attempt < 12; attempt++) {
+      final found = await _pvp.findBattleByChallenge(challengeId);
+      if (found != null) {
+        if (found.value == 'finished') {
+          battleActive = false;
+          return;
+        }
+        battleId = found.key;
+        break;
+      }
+      await Future<void>.delayed(const Duration(seconds: 1));
+      if (!mounted) {
+        battleActive = false;
+        return;
+      }
+    }
     if (!mounted) return;
     if (battleId == null) {
       battleActive = false;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Не удалось создать аренный бой.')));
+          content: Text('Бой ещё создаётся — загляните в арену позже.')));
       return;
     }
     await Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => PvpBattleScreen(battleId: battleId)));
+        builder: (_) => PvpBattleScreen(battleId: battleId!)));
     battleActive = false;
     if (mounted) setState(() {});
   }

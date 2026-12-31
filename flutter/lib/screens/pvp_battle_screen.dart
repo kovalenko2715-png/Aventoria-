@@ -41,16 +41,17 @@ class _PvpBattleScreenState extends State<PvpBattleScreen> {
   void initState() {
     super.initState();
     _myUid = PlayerRepository.instance.uid;
+    unawaited(_pvp.syncOffset());
     _listen();
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       final deadline =
           (_battle?['turn_deadline'] as num?)?.toInt() ?? 0;
-      final left = ((deadline - DateTime.now().millisecondsSinceEpoch) / 1000)
-          .ceil();
+      final left = ((deadline - _pvp.serverNowMs()) / 1000).ceil();
       if (!mounted) return;
       setState(() => _secondsLeft = left.clamp(0, PvpService.turnSeconds));
-      // Время вышло — пусть любой клиент подтолкнёт раунд (пропуски как в БК).
-      if (left <= 0 && _battle?['status']?.toString() == 'active' && !_submitted) {
+      // Время вышло — любой клиент подталкивает раунд, даже если сам уже
+      // сабмитнулся (транзакция защищает от двойного расчёта).
+      if (left <= 0 && _battle?['status']?.toString() == 'active') {
         _tryResolve();
       }
     });
@@ -129,6 +130,7 @@ class _PvpBattleScreenState extends State<PvpBattleScreen> {
     await _pvp.submitSelection(
       battleId: widget.battleId,
       uid: _myUid!,
+      round: _roundNo,
       atk: _selAtk!,
       atk2: _selAtk2 ?? '',
       def: _selDef,

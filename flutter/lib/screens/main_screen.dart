@@ -190,8 +190,12 @@ class _MainScreenState extends State<MainScreen>
           ],
         ),
       );
-      await PvpService.instance.respondChallenge(d.id, accept == true);
-      if (accept != true || !mounted) continue;
+      c['id'] = d.id;
+      final acceptedOk =
+          await PvpService.instance.respondChallenge(d.id, accept == true);
+      // Бой создаём только если вызов реально принят внутри транзакции
+      // (иначе — declined по золоту/0 HP с возвратом ставки: боя нет).
+      if (accept != true || !acceptedOk || !mounted) continue;
       final battleId = await PvpService.instance.createBattle(c);
       if (!mounted) break;
       if (battleId != null) {
@@ -283,6 +287,11 @@ class _MainScreenState extends State<MainScreen>
       _openModule('Ежедневка');
     }
     if (mounted) setState(() => _loading = false);
+    if (_player.isLoaded) {
+      // Дозабор наград за завершённые бои и чистка брошенных вызовов.
+      unawaited(PvpService.instance.claimFinishedBattles());
+      unawaited(PvpService.instance.sweepAbandonedChallenges());
+    }
     if (tutorialPending) {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         await _offerTutorial();
