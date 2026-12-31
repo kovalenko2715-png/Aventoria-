@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../data/game_data.dart';
@@ -7,8 +9,31 @@ import '../services/player_repository.dart';
 import '../widgets/module_window.dart';
 import '../widgets/doll_panel.dart';
 
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
+
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  Timer? _hpTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    // Открытый профиль: HP и таймеры баффов обновляются на глазах,
+    // не нужно закрывать и открывать заново.
+    _hpTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _hpTimer?.cancel();
+    super.dispose();
+  }
 
   String _buffStatusLine(Map<String, dynamic>? buffs, String key, String prefix) {
     final buff = buffs?[key] as Map<String, dynamic>?;
