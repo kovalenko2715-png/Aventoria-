@@ -36,14 +36,16 @@ class AudioManager {
   }
 
   Future<void> startLoginMusic() async {
-    // Музыка экрана входа: владелец пишет новый трек — пока тишина.
-    // Evoria не возвращаем. Меню-музыка на входе не играет: она только
-    // внутри игры, в главном меню (см. switchToGameMusic из _enterGame).
+    // Музыка экрана входа (vxod.mp3) — только на входе, в лупе.
+    // Меню-музыка здесь не играет: она только внутри игры (главное меню).
     _menuStarted = false;
     await _completeSub?.cancel();
     _completeSub = null;
     try {
-      await _player.stop();
+      await _player.setReleaseMode(ReleaseMode.loop);
+      await _player
+          .play(_resolve('audio/vxod.mp3'))
+          .timeout(const Duration(seconds: 5));
     } catch (_) {}
   }
 
