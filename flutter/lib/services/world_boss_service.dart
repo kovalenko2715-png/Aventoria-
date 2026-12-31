@@ -160,7 +160,8 @@ class WorldBossService {
       'attack': c.attack,
       'defense': c.defense,
       'maxHp': c.maxHp,
-      'hp': c.maxHp,
+      'hp': player.currentHp > c.maxHp ? c.maxHp : player.currentHp,
+      'regen': CombatService.tavernRegenPerRound(player.data),
       'critChance': c.critChance,
       'critDamage': c.critDamage,
       'evasion': c.evasion,
@@ -175,6 +176,7 @@ class WorldBossService {
     final uid = player.uid;
     final def = bossDef(bossId);
     if (uid == null || def == null) return null;
+    if (player.currentHp <= 0) return null; // обессилен — сначала реген или зелье
     final hp = (def['hp'] as num?)?.toInt() ?? 10000;
     final ref = await _db.collection('boss_rooms').add({
       'boss_id': bossId,
@@ -205,6 +207,7 @@ class WorldBossService {
     final player = PlayerRepository.instance;
     final uid = player.uid;
     if (uid == null) return false;
+    if (player.currentHp <= 0) return false; // обессилен — сначала реген или зелье
     final ref = _db.collection('boss_rooms').doc(roomId);
     final ok = await _db.runTransaction<(bool, String)>((tx) async {
       final snap = await tx.get(ref);
@@ -328,6 +331,24 @@ class WorldBossService {
       final t = now;
       final bossName =
           bossDefMap?['name']?.toString() ?? 'Мировой босс';
+
+      // Боевой реген (гимн): в начале раунда живые восстанавливают HP.
+      for (final entry in players.entries) {
+        final p0 = Map<String, dynamic>.from(entry.value as Map);
+        final cur0 = (p0['hp'] as num?)?.toInt() ?? 0;
+        final mx0 = (p0['maxHp'] as num?)?.toInt() ?? 0;
+        final rg0 = (p0['regen'] as num?)?.toInt() ?? 0;
+        if (cur0 > 0 && rg0 > 0 && cur0 < mx0) {
+          final healed0 = min(rg0, mx0 - cur0);
+          p0['hp'] = cur0 + healed0;
+          players[entry.key] = p0;
+          log.add({
+            't': t,
+            'k': 'info',
+            's': '💚 ${p0['name'] ?? '?'}: +$healed0 HP',
+          });
+        }
+      }
 
       // 1) Каждый живой игрок бьёт босса.
       // 2) Босс бьёт каждого живого игрока.
@@ -549,8 +570,26 @@ class WorldBossService {
             room['loot'] as Map<dynamic, dynamic>? ?? const {});
         final mine = loot[uid] as Map<dynamic, dynamic>?;
         claimed[roomId] = true;
+        // Постоянное HP: остаток из комнаты — в той же транзакции, что и
+        // награды (павшие там уже с 0; пишется и ветке без лута).
+        final roomPlayers = Map<String, dynamic>.from(
+            room['players'] as Map<dynamic, dynamic>? ?? const {});
+        final myEntry = roomPlayers[uid] as Map<dynamic, dynamic>?;
+        int? settleHp;
+        if (myEntry != null) {
+          final myMax = (myEntry['maxHp'] as num?)?.toInt() ?? 0;
+          var h = (myEntry['hp'] as num?)?.toInt() ?? 0;
+          if (h < 0) h = 0;
+          if (myMax > 0 && h > myMax) h = myMax;
+          settleHp = h;
+        }
         if (mine == null) {
-          tx.update(userRef, {'boss_rewarded': claimed});
+          final updNoLoot = <String, dynamic>{'boss_rewarded': claimed};
+          if (settleHp != null) {
+            updNoLoot['hp'] = settleHp;
+            updNoLoot['hp_at'] = FieldValue.serverTimestamp();
+          }
+          tx.update(userRef, updNoLoot);
           return 'no';
         }
         final inv = List<dynamic>.from(
@@ -578,7 +617,7 @@ class WorldBossService {
             ? (levelAfter - levelBefore) * 3
             : 0;
         bossGold = goldGain;
-        tx.update(userRef, {
+        final upd = <String, dynamic>{
           'inventory': inv,
           'boss_rewarded': claimed,
           'gold': FieldValue.increment(goldGain),
@@ -587,7 +626,12 @@ class WorldBossService {
           'stat_points': FieldValue.increment(statGain),
           'stats_pvp.monsters': FieldValue.increment(won ? 1 : 0),
           'stats_pvp.earned': FieldValue.increment(won ? goldGain : 0),
-        });
+        };
+        if (settleHp != null) {
+          upd['hp'] = settleHp;
+          upd['hp_at'] = FieldValue.serverTimestamp();
+        }
+        tx.update(userRef, upd);
         return won ? 'win' : 'lose';
       });
       if (bossGold > 0) {

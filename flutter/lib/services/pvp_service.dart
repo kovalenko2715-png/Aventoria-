@@ -67,6 +67,7 @@ class PvpService {
     final uid = player.uid;
     if (uid == null || uid == toUid) return null;
     if (bet < 0) return null;
+    if (player.currentHp <= 0) return null; // обессилен — сначала реген или зелье
     try {
       // Ставка уходит в эскроу сразу: списание и создание вызова — одной
       // транзакцией. Не хватило золота — вызов не создаётся.
@@ -139,6 +140,27 @@ class PvpService {
       if (c['to_uid']?.toString() != myUid) return;
       final bet = (c['bet'] as num?)?.toInt() ?? 0;
       final fromUid = c['from_uid']?.toString() ?? '';
+      if (accept) {
+        // Обессиленному бой не начинаем: отказ + возврат ставки вызвавшему.
+        final us0 = await tx.get(_db.collection('users').doc(myUid));
+        final uData = us0.data() ?? const <String, dynamic>{};
+        final uStats = uData['stats'] as Map<String, dynamic>? ?? const {};
+        final uEquip =
+            uData['equipment'] as Map<String, dynamic>? ?? const {};
+        final uMax = CombatService.compute(stats: uStats, equipment: uEquip)
+            .withTavernBuffs(CombatService.activeTavernBuffs(uData))
+            .maxHp;
+        final uHp = CombatService.previewCurrentHp(
+            uData, uMax, DateTime.now().millisecondsSinceEpoch);
+        if (uHp <= 0) {
+          if (bet > 0 && fromUid.isNotEmpty) {
+            tx.update(_db.collection('users').doc(fromUid),
+                {'gold': FieldValue.increment(bet)});
+          }
+          tx.update(ref, {'status': 'declined'});
+          return;
+        }
+      }
       if (accept && bet > 0) {
         // Принимающий тоже вносит ставку в эскроу. Не хватило — автоотказ.
         final userRef = _db.collection('users').doc(myUid);
@@ -203,7 +225,8 @@ class PvpService {
       'attack': c.attack,
       'defense': c.defense,
       'maxHp': c.maxHp,
-      'hp': c.maxHp,
+      'hp': player.currentHp > c.maxHp ? c.maxHp : player.currentHp,
+      'regen': CombatService.tavernRegenPerRound(player.data),
       'critChance': c.critChance,
       'critDamage': c.critDamage,
       'evasion': c.evasion,
@@ -227,7 +250,9 @@ class PvpService {
       'attack': c.attack,
       'defense': c.defense,
       'maxHp': c.maxHp,
-      'hp': c.maxHp,
+      'hp': CombatService.previewCurrentHp(
+          user, c.maxHp, DateTime.now().millisecondsSinceEpoch),
+      'regen': CombatService.tavernRegenPerRound(user),
       'critChance': c.critChance,
       'critDamage': c.critDamage,
       'evasion': c.evasion,
@@ -369,6 +394,23 @@ class PvpService {
       final rng = Random(seed);
       final first = ps[round % 2];
       final second = ps[(round + 1) % 2];
+      // Боевой реген (гимн): в начале раунда оба восстанавливают HP.
+      for (final uid in ps) {
+        final st = statsOf[uid];
+        if (st == null) continue;
+        final cur = (st['hp'] as num?)?.toInt() ?? 0;
+        final mx = (st['maxHp'] as num?)?.toInt() ?? 0;
+        final rg = (st['regen'] as num?)?.toInt() ?? 0;
+        if (cur > 0 && rg > 0 && cur < mx) {
+          final healed = min(rg, mx - cur);
+          st['hp'] = cur + healed;
+          log.add({
+            't': now,
+            'k': 'info',
+            's': '💚 ${st['name'] ?? '?'}: +$healed HP',
+          });
+        }
+      }
       _strike(
         rng: rng,
         atkUid: first,
@@ -594,7 +636,7 @@ class PvpService {
         }
         pvpGold = goldDelta;
         claimed[battleId] = true;
-        tx.update(userRef, {
+        final upd = <String, dynamic>{
           'rating': newRating,
           'gold': FieldValue.increment(goldDelta),
           'exp': newExp,
@@ -603,7 +645,20 @@ class PvpService {
           'pvp_rewarded': claimed,
           'stats_pvp.pvp_wins': FieldValue.increment(iWon ? 1 : 0),
           'stats_pvp.earned': FieldValue.increment(iWon ? goldDelta : 0),
-        });
+        };
+        // Постоянное HP: остаток из снапшота боя пишется в той же
+        // транзакции, что и награды (проигравший там уже с 0).
+        final myStats = Map<String, dynamic>.from(
+            combat[myUid] as Map<dynamic, dynamic>? ?? const {});
+        if (myStats.isNotEmpty) {
+          final myMax = (myStats['maxHp'] as num?)?.toInt() ?? 0;
+          var myHp = (myStats['hp'] as num?)?.toInt() ?? 0;
+          if (myHp < 0) myHp = 0;
+          if (myMax > 0 && myHp > myMax) myHp = myMax;
+          upd['hp'] = myHp;
+          upd['hp_at'] = FieldValue.serverTimestamp();
+        }
+        tx.update(userRef, upd);
         return iWon ? 'win' : 'lose';
       });
       if (pvpGold > 0) {
