@@ -101,7 +101,7 @@ class AventoriaApp extends StatefulWidget {
 enum _BootStage { boot, resources, error, app }
 
 class _AventoriaAppState extends State<AventoriaApp>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, TickerProviderStateMixin {
   final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
   _BootStage _stage = _BootStage.boot;
   String _error = '';
@@ -114,6 +114,11 @@ class _AventoriaAppState extends State<AventoriaApp>
   Timer? _updPoll;
   Timer? _bootTimer;
   bool _checkingUpdate = false;
+
+  // Перелив радуги на надписи процента в полноэкранном окне загрузки.
+  late final AnimationController _rainbowCtrl = AnimationController(
+      vsync: this, duration: const Duration(seconds: 3))
+    ..repeat();
 
   @override
   void initState() {
@@ -135,6 +140,7 @@ class _AventoriaAppState extends State<AventoriaApp>
     _resPoll?.cancel();
     _updPoll?.cancel();
     _bootTimer?.cancel();
+    _rainbowCtrl.dispose();
     super.dispose();
   }
 
@@ -417,32 +423,17 @@ class _AventoriaAppState extends State<AventoriaApp>
       builder: (ctx) {
         return StatefulBuilder(builder: (ctx2, setDlg) {
           dlgSet = setDlg;
-          return AlertDialog(
-            backgroundColor: const Color(0xFF151515),
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10)),
-            title: const Text('Загрузка файлов игры',
-                style: TextStyle(color: Colors.white, fontSize: 17)),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                LinearProgressIndicator(
-                  value: total > 0 ? received / total : null,
-                  color: kGoldColor,
-                  backgroundColor: Colors.white12,
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  total > 0
-                      ? '${_modSize(received)} / ${_modSize(total)} МБ '
-                          '(${(received / (total == 0 ? 1 : total) * 100).toStringAsFixed(0)}%)'
-                          '${bps > 0 ? '  ${_modSpeed(bps)}' : ''}'
-                      : 'Загрузка...',
-                  style: const TextStyle(
-                      color: Colors.white70, fontSize: 12),
-                ),
-              ],
+          return Dialog(
+            insetPadding: EdgeInsets.zero,
+            backgroundColor: Colors.transparent,
+            child: SizedBox.expand(
+              child: _FullscreenDownload(
+                label: 'Файлы игры',
+                received: received,
+                total: total,
+                bps: bps,
+                rainbow: _rainbowCtrl,
+              ),
             ),
           );
         });
@@ -643,33 +634,19 @@ class _AventoriaAppState extends State<AventoriaApp>
         builder: (ctx) {
           return StatefulBuilder(builder: (ctx2, setDlg) {
             dlgSet = setDlg;
-            return AlertDialog(
-              backgroundColor: const Color(0xFF151515),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10)),
-              title: Text(upd.latestTag,
-                  style: const TextStyle(
-                      color: Colors.white, fontSize: 17)),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  LinearProgressIndicator(
-                    value: total > 0 ? received / total : null,
-                    color: kGoldColor,
-                    backgroundColor: Colors.white12,
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    total > 0
-                        ? '${_modSize(received)} / ${_modSize(total)} МБ '
-                            '(${(received / (total == 0 ? 1 : total) * 100).toStringAsFixed(0)}%)'
-                            '${bps > 0 ? '  ${_modSpeed(bps)}' : ''}'
-                        : 'Загрузка...',
-                    style: const TextStyle(
-                        color: Colors.white70, fontSize: 12),
-                  ),
-                ],
+            return Dialog(
+              insetPadding: EdgeInsets.zero,
+              backgroundColor: Colors.transparent,
+              child: SizedBox.expand(
+                child: _FullscreenDownload(
+                  label: upd.latestTag.isEmpty
+                      ? 'Обновление игры'
+                      : 'Обновление игры ${upd.latestTag}',
+                  received: received,
+                  total: total,
+                  bps: bps,
+                  rainbow: _rainbowCtrl,
+                ),
               ),
             );
           });
@@ -834,6 +811,143 @@ class _AventoriaAppState extends State<AventoriaApp>
             ? const MainScreen()
             : const AuthScreen(),
       },
+    );
+  }
+}
+
+/// Полноэкранное окно загрузки обновления (APK и файлы игры): логотип
+/// на весь экран, внизу полоса в стиле игры слева направо, слева над
+/// полосой — что качается, справа — скорость и объём, на полосе —
+/// процент с радужным переливом (переливается только надпись).
+/// TODO: позже логотип заменим на закольцованное видео (5 сек, seamless loop).
+class _FullscreenDownload extends StatelessWidget {
+  const _FullscreenDownload({
+    required this.label,
+    required this.received,
+    required this.total,
+    required this.bps,
+    required this.rainbow,
+  });
+
+  final String label;
+  final int received;
+  final int total;
+  final int bps;
+  final Animation<double> rainbow;
+
+  String _mb(int v) => (v / (1024 * 1024)).toStringAsFixed(1);
+
+  String get _speed {
+    if (bps <= 0) return '';
+    final mb = bps / (1024 * 1024);
+    return mb >= 1
+        ? '~${mb.toStringAsFixed(1)} МБ/с'
+        : '~${(bps / 1024).round()} КБ/с';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pct = total > 0 ? (received / total).clamp(0.0, 1.0) : 0.0;
+    final percentText = '${(pct * 100).round()}/100';
+    final rightText = [
+      if (_speed.isNotEmpty) _speed,
+      '${_mb(received)} из ${_mb(total)} МБ',
+    ].join(' • ');
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Image.asset('assets/logo.png', fit: BoxFit.cover),
+        Container(color: Colors.black.withOpacity(0.45)),
+        Positioned(
+          left: 24,
+          right: 24,
+          bottom: 36,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(label,
+                      style: const TextStyle(
+                          color: kGoldColor,
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold)),
+                  Text(rightText,
+                      style: const TextStyle(
+                          color: Colors.white70, fontSize: 13)),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Container(
+                height: 28,
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF221D18),
+                  border: Border.all(
+                      color: kGoldColor.withOpacity(0.6), width: 2),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    FractionallySizedBox(
+                      alignment: Alignment.centerLeft,
+                      widthFactor: pct,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(
+                            colors: [Color(0xFFFFD700), Color(0xFFFFAB00)],
+                          ),
+                          borderRadius: BorderRadius.circular(7),
+                        ),
+                      ),
+                    ),
+                    Center(
+                      child: AnimatedBuilder(
+                        animation: rainbow,
+                        builder: (ctx, _) {
+                          final t = rainbow.value;
+                          return ShaderMask(
+                            blendMode: BlendMode.srcIn,
+                            shaderCallback: (rect) => const LinearGradient(
+                              colors: [
+                                Color(0xFFFF5252),
+                                Color(0xFFFF9800),
+                                Color(0xFFFFEB3B),
+                                Color(0xFF69F0AE),
+                                Color(0xFF40C4FF),
+                                Color(0xFFB388FF),
+                                Color(0xFFFF5252),
+                              ],
+                              tileMode: TileMode.repeated,
+                            ).createShader(Rect.fromLTWH(
+                                -rect.width * t, 0, rect.width * 2, rect.height)),
+                            child: Text(
+                              percentText,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                shadows: [
+                                  Shadow(
+                                      color: Colors.black87,
+                                      blurRadius: 4,
+                                      offset: Offset(1, 1)),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
