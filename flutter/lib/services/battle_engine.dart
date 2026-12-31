@@ -367,6 +367,38 @@ class BattleEngine extends ChangeNotifier {
     defender.hp = max(0, defender.hp - dmg);
   }
 
+  /// Пропуск атаки ради зелья: раунд уходит врагу (защита — выбранные зоны).
+  void skipAttackWithPotion() {
+    if (_finished) return;
+    round++;
+    _log.add(BattleLogEntry('──── Раунд $round ────', BattleLogKind.info));
+    _log.add(BattleLogEntry(
+        '🧪 Вы выпили зелье и пропустили атаку', BattleLogKind.info));
+    _mobAttack = _enemyAttackChoice();
+    _mobDefense
+      ..clear()
+      ..addAll(_enemyDefenseChoice());
+    if (_enemy.isAlive && player.isAlive) {
+      _performStrike(
+        attacker: _enemy,
+        defender: player,
+        part: _mobAttack!,
+        attackerTitle: mob.name,
+        victimTitle: 'Вы',
+        blockZones: selectedDefense,
+      );
+    }
+    selectedAttack = null;
+    selectedAttack2 = null;
+    selectedDefense.clear();
+    if (!player.isAlive) {
+      _finished = true;
+      _victory = false;
+      _log.add(BattleLogEntry('☠️ ПОРАЖЕНИЕ', BattleLogKind.result));
+    }
+    notifyListeners();
+  }
+
   void strike() {
     if (!readyToStrike) return;
     round++;

@@ -222,6 +222,7 @@ class _BattleScreenState extends State<BattleScreen> {
               '«${info['name'] ?? entry['name'] ?? 'Предмет'}» используется вне боя')));
       return;
     }
+    if (_engine.finished || !_engine.player.isAlive) return;
     final qty = (entry['quantity'] as num?)?.toInt() ?? 1;
     if (qty <= 1) {
       equipment.remove('quick$qi');
@@ -232,6 +233,8 @@ class _BattleScreenState extends State<BattleScreen> {
     final f = _engine.player;
     final newHp = f.hp + heal > f.maxHp ? f.maxHp : f.hp + heal;
     f.hp = newHp;
+    // Зелье = ход: атака в этом раунде пропущена, враг бьёт по выбранной защите.
+    _engine.skipAttackWithPotion();
     if (!mounted) return;
     setState(() {});
     ScaffoldMessenger.of(context).showSnackBar(

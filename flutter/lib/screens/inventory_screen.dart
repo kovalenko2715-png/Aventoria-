@@ -170,11 +170,29 @@ class InventoryScreen extends StatelessWidget {
         Map<String, dynamic>.from(player.data?['equipment'] ?? const {});
     final entry = (player.inventory[resolved] as Map<String, dynamic>? ?? const {})
         .cast<String, dynamic>();
+    final id = entry['id']?.toString() ?? '';
+    // Переносим по 1 штуке: сначала в слот с тем же предметом (стак до 10),
+    // иначе в первый пустой. Инвентарь при этом уменьшается — без дублей.
+    const maxStack = 10;
     String? target;
+    var targetQty = 0;
     for (var i = 0; i < 4; i++) {
-      if (equipment['quick$i'] == null) {
-        target = 'quick$i';
-        break;
+      final cur = equipment['quick$i'];
+      if (cur is Map && cur['id']?.toString() == id) {
+        final q = (cur['quantity'] as num?)?.toInt() ?? 1;
+        if (q < maxStack) {
+          target = 'quick$i';
+          targetQty = q;
+          break;
+        }
+      }
+    }
+    if (target == null) {
+      for (var i = 0; i < 4; i++) {
+        if (equipment['quick$i'] == null) {
+          target = 'quick$i';
+          break;
+        }
       }
     }
     if (target == null) {
@@ -184,12 +202,19 @@ class InventoryScreen extends StatelessWidget {
       }
       return;
     }
-    equipment[target] = {
-      'id': entry['id'],
-      'quantity': (entry['quantity'] as num?)?.toInt() ?? 1,
-      'icon': info['icon'],
-      'name': info['name'],
-    };
+    if (targetQty > 0) {
+      final cur = (equipment[target] as Map).cast<String, dynamic>();
+      equipment[target] = {...cur, 'quantity': targetQty + 1};
+    } else {
+      equipment[target] = {
+        'id': entry['id'],
+        'quantity': 1,
+        'icon': info['icon'],
+        'name': info['name'],
+      };
+    }
+    final newInv = _inventoryWithout(player.inventory, resolved, 1, instance);
+    await player.replaceInventory(newInv);
     await player.replaceEquipment(equipment);
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -844,8 +869,10 @@ class InventoryScreen extends StatelessWidget {
       );
     }
 
-    return ModuleWindow(
-      title: 'ИНВЕНТАРЬ',
+    return ListenableBuilder(
+      listenable: player,
+      builder: (context, _) => ModuleWindow(
+        title: 'ИНВЕНТАРЬ',
       child: SingleChildScrollView(
         child: Column(
           children: [
@@ -895,6 +922,7 @@ class InventoryScreen extends StatelessWidget {
             ),
           ],
         ),
+      ),
       ),
     );
   }

@@ -31,8 +31,6 @@ class _WorldBossBattleScreenState extends State<WorldBossBattleScreen> {
   int _secondsLeft = WorldBossService.turnSeconds;
   bool _rewardsShown = false;
   int _tickCount = 0;
-  bool _fastFightActive = false;
-  int _lastFastRound = -1;
 
   String? _myUid;
   String? _artId;
@@ -201,42 +199,6 @@ class _WorldBossBattleScreenState extends State<WorldBossBattleScreen> {
   }
 
 
-  /// ⚡ Быстрый бой (соло): сам выбираем зоны и проводим раунды без ожиданий.
-  Future<void> _fastFight() async {
-    if (_myUid == null || _fastFightActive) return;
-    _fastFightActive = true;
-    if (mounted) setState(() {});
-    try {
-      final parts = attackParts.keys.toList();
-      final rng = Random();
-      var guard = 0;
-      while (guard++ < 500) {
-        final r = _room;
-        if (r == null || r['status']?.toString() != 'active') break;
-        if (((_me()['hp'] as num?)?.toInt() ?? 0) <= 0) break;
-        final round = (r['round'] as num?)?.toInt() ?? 0;
-        if (_lastFastRound != round) {
-          _lastFastRound = round;
-          _submitted = false;
-          await _svc.submitSelection(
-            roomId: widget.roomId,
-            uid: _myUid!,
-            round: round,
-            atk: parts[rng.nextInt(parts.length)],
-            atk2: _myDualWield ? parts[rng.nextInt(parts.length)] : '',
-            def: {
-              parts[rng.nextInt(parts.length)],
-              parts[rng.nextInt(parts.length)],
-            },
-          );
-        }
-        await _svc.resolveIfReady(widget.roomId, _myUid!);
-        await Future<void>.delayed(const Duration(milliseconds: 600));
-      }
-    } catch (_) {}
-    _fastFightActive = false;
-    if (mounted) setState(() {});
-  }
   // ─── UI ─────────────────────────────────────────────────────────────────
 
   Widget _bossPanel(Map<String, dynamic> r) {
@@ -593,31 +555,6 @@ class _WorldBossBattleScreenState extends State<WorldBossBattleScreen> {
                           ),
                         ),
                       ),
-                      if (_players().length == 1) ...[
-                        const SizedBox(width: 10),
-                        SizedBox(
-                          width: 170,
-                          height: 44,
-                          child: OutlinedButton(
-                            onPressed:
-                                _fastFightActive ? null : _fastFight,
-                            style: OutlinedButton.styleFrom(
-                              side: const BorderSide(
-                                  color: Color(0x80FFD700)),
-                              backgroundColor: const Color(0xFF221D18),
-                            ),
-                            child: Text(
-                              _fastFightActive
-                                  ? '⚡ БОЙ ИДЁТ...'
-                                  : '⚡ БЫСТРЫЙ БОЙ',
-                              style: const TextStyle(
-                                  fontSize: 13,
-                                  color: kGoldColor,
-                                  fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                        ),
-                      ],
                     ],
                   ),
                 ],
