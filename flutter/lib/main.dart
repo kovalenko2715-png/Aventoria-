@@ -310,7 +310,7 @@ class _AventoriaAppState extends State<AventoriaApp>
           _firebaseMessagingBackgroundHandler);
       _msgOpenedSub =
           FirebaseMessaging.onMessageOpenedApp.listen(_handlePushTap);
-      FirebaseMessaging.instance.onMessage.listen((m) {
+      FirebaseMessaging.onMessage.listen((m) {
         final n = m.notification;
         if (n != null && mounted) {
           unawaited(
