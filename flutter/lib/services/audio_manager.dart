@@ -36,8 +36,15 @@ class AudioManager {
   }
 
   Future<void> startLoginMusic() async {
-    // Evoria на входе больше не используем: та же меню-музыка, что и в игре.
-    await switchToGameMusic();
+    // Музыка экрана входа: владелец пишет новый трек — пока тишина.
+    // Evoria не возвращаем. Меню-музыка на входе не играет: она только
+    // внутри игры, в главном меню (см. switchToGameMusic из _enterGame).
+    _menuStarted = false;
+    await _completeSub?.cancel();
+    _completeSub = null;
+    try {
+      await _player.stop();
+    } catch (_) {}
   }
 
   Future<void> switchToGameMusic() async {

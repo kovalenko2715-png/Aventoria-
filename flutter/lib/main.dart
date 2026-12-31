@@ -226,13 +226,13 @@ class _AventoriaAppState extends State<AventoriaApp>
         return true;
       };
       // Подписка строго ПОСЛЕ инициализации Firebase, иначе [core/no-app].
+      // Слушатель только маршрутизирует вход/выход. Меню-музыку здесь НЕ
+      // запускаем: она стартует в _enterGame (залогинен) или после входа
+      // с экрана авторизации — только внутри игры, не на загрузке/входе.
       _authSub = FirebaseAuth.instance.authStateChanges().listen((u) {
         if (!mounted) return;
         if (u != _user) {
           setState(() => _user = u);
-          if (u != null) {
-            AudioManager.instance.switchToGameMusic();
-          }
         }
       });
     } catch (e) {
