@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:audioplayers/audioplayers.dart';
 
@@ -20,6 +21,8 @@ class AudioManager {
 
   final AudioPlayer _player = AudioPlayer();
   int _trackIndex = 0;
+  bool _menuStarted = false;
+  int _failStreak = 0;
   bool _enabled = true;
   double _volume = 1.0;
   StreamSubscription<void>? _completeSub;
@@ -33,17 +36,16 @@ class AudioManager {
   }
 
   Future<void> startLoginMusic() async {
-    try {
-      await _player
-          .play(_resolve('audio/evoria.mp3'))
-          .timeout(const Duration(seconds: 5));
-    } catch (_) {}
+    // Evoria на входе больше не используем: та же меню-музыка, что и в игре.
+    await switchToGameMusic();
   }
 
   Future<void> switchToGameMusic() async {
+    if (_menuStarted) return; // уже играет — не перезапускаем трек заново
     await _completeSub?.cancel();
     _completeSub = _player.onPlayerComplete.listen((_) => _playNextMenuTrack());
-    _trackIndex = 0;
+    // Старт с случайного трека: порядок не очередь, а рандом.
+    _trackIndex = Random().nextInt(_menuTracks.length);
     await _playCurrentMenuTrack();
   }
 
@@ -71,17 +73,38 @@ class AudioManager {
 
   Future<void> _playCurrentMenuTrack() async {
     try {
+      // Без loop-режима: по окончании трека слушатель выберет следующий
+      // случайный (очередь не используем). Боевая музыка настраивает
+      // loop отдельно и здесь не затрагивается.
+      await _player.setReleaseMode(ReleaseMode.release);
       await _player
           .play(_resolve(_menuTracks[_trackIndex]))
           .timeout(const Duration(seconds: 5));
-      await _player.setReleaseMode(ReleaseMode.loop);
+      _failStreak = 0;
+      _menuStarted = true;
     } catch (_) {
-      _playNextMenuTrack();
+      // Файлов ещё нет (свежая установка, ресурсы не скачаны): пробуем
+      // остальные треки по разу, потом сдаёмся — следующий switchToGameMusic
+      // после загрузки ресурсов попробует снова.
+      _failStreak++;
+      if (_failStreak < _menuTracks.length) {
+        _playNextMenuTrack();
+      } else {
+        _failStreak = 0;
+        _menuStarted = false;
+      }
     }
   }
 
   void _playNextMenuTrack() {
-    _trackIndex = (_trackIndex + 1) % _menuTracks.length;
+    // Следующий трек — случайный, но не тот же самый подряд.
+    var next = Random().nextInt(_menuTracks.length);
+    if (_menuTracks.length > 1) {
+      while (next == _trackIndex) {
+        next = Random().nextInt(_menuTracks.length);
+      }
+    }
+    _trackIndex = next;
     _playCurrentMenuTrack();
   }
 
