@@ -72,9 +72,7 @@ class DollPanel extends StatelessWidget {
           message: label,
           triggerMode: TooltipTriggerMode.longPress,
           child: InkWell(
-            onTap: has && onSlotTap != null
-                ? () => onSlotTap!(slotKey)
-                : null,
+            onTap: onSlotTap != null ? () => onSlotTap!(slotKey) : null,
             customBorder: const CircleBorder(),
             child: Container(
               width: size,

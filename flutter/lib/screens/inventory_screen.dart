@@ -259,6 +259,215 @@ class InventoryScreen extends StatelessWidget {
     await player.replaceInventory(inv);
   }
 
+  void _showSlotPicker(BuildContext context, String slotKey) {
+    final player = PlayerRepository.instance;
+    final inv = player.inventory;
+    final matches = <(int, Map<String, dynamic>, Map<String, dynamic>)>[];
+    for (var i = 0; i < inv.length; i++) {
+      final inst = inv[i] as Map<String, dynamic>? ?? const {};
+      final info = _itemInfo(inst);
+      final slot = info['slot']?.toString() ?? '';
+      if (slot == slotKey || (slotKey == 'weapon2' && slot == 'weapon')) {
+        matches.add((i, inst, info));
+      }
+    }
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        child: Container(
+          width: 440,
+          constraints: const BoxConstraints(maxHeight: 430),
+          decoration: BoxDecoration(
+            color: const Color(0xFA1A1A1A),
+            border: Border.all(color: kGoldColor.withOpacity(0.8), width: 2),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                            'Слот: ${slotLabels[slotKey] ?? slotKey}',
+                            style: const TextStyle(
+                                color: kGoldColor,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600)),
+                      ),
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => Navigator.pop(ctx),
+                        icon: const Icon(Icons.close, color: Colors.white70),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  if (matches.isEmpty)
+                    const Text(
+                        'В инвентаре нет предметов для этого слота',
+                        style: TextStyle(color: Colors.white70, fontSize: 13))
+                  else
+                    for (final m in matches) ...[
+                      GestureDetector(
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          _equip(context, m.$1, m.$2, m.$3);
+                        },
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            border: Border.all(
+                                color: kGoldColor.withOpacity(0.45)),
+                            borderRadius: BorderRadius.circular(8),
+                            color: const Color(0x33221D18),
+                          ),
+                          child: Row(
+                            children: [
+                              _itemIconW(m.$3['icon']?.toString(), 20,
+                                  box: 28),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                    m.$3['name']?.toString() ?? '',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                        color: Colors.white, fontSize: 13)),
+                              ),
+                              if (((m.$2['quantity'] as num?)?.toInt() ?? 1) > 1)
+                                Text('x${(m.$2['quantity'] as num?)?.toInt() ?? 1}',
+                                    style: const TextStyle(
+                                        color: Colors.white70, fontSize: 12)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showQuickSlotDetail(BuildContext context, int qi) {
+    final player = PlayerRepository.instance;
+    final equipment =
+        Map<String, dynamic>.from(player.data?['equipment'] ?? const {});
+    final raw = equipment['quick$qi'];
+    if (raw is! Map) return;
+    final entry = raw.cast<String, dynamic>();
+    final info = _itemInfo(entry);
+    final bonuses = info['bonuses'] as Map<dynamic, dynamic>? ?? const {};
+    final heal = (bonuses['hp_restore'] as num?)?.toInt() ?? 0;
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        child: Container(
+          width: 440,
+          constraints: const BoxConstraints(maxHeight: 430),
+          decoration: BoxDecoration(
+            color: const Color(0xFA1A1A1A),
+            border: Border.all(color: kGoldColor.withOpacity(0.8), width: 2),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    _itemIconW(info['icon']?.toString(), 30, box: 40),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(info['name']?.toString() ?? '',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              color: kGoldColor,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w600)),
+                    ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => Navigator.pop(ctx),
+                      icon: const Icon(Icons.close, color: Colors.white70),
+                    ),
+                  ],
+                ),
+                if (heal > 0) ...[
+                  const SizedBox(height: 6),
+                  Text('Восстановление HP: +$heal',
+                      style: const TextStyle(
+                          color: _bonusColor, fontSize: 14)),
+                ],
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (heal > 0)
+                      _detailButton('ИСПОЛЬЗОВАТЬ', () {
+                        Navigator.pop(ctx);
+                        () async {
+                          final eq = Map<String, dynamic>.from(
+                              player.data?['equipment'] ?? const {});
+                          final cur =
+                              eq['quick$qi'] as Map<dynamic, dynamic>?;
+                          if (cur != null) {
+                            final cm = cur.cast<String, dynamic>();
+                            final q = (cm['quantity'] as num?)?.toInt() ?? 1;
+                            if (q <= 1) {
+                              eq.remove('quick$qi');
+                            } else {
+                              eq['quick$qi'] = {...cm, 'quantity': q - 1};
+                            }
+                            await player.replaceEquipment(eq);
+                          }
+                          await player.healByHp(heal);
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                    content: Text(
+                                        'Использовано: ${info['name']} (+$heal HP)')));
+                          }
+                        }();
+                      }),
+                    _detailButton('В ИНВЕНТАРЬ', () {
+                      Navigator.pop(ctx);
+                      () async {
+                        final eq = Map<String, dynamic>.from(
+                            player.data?['equipment'] ?? const {});
+                        final cur = eq.remove('quick$qi');
+                        await player.replaceEquipment(eq);
+                        if (cur is Map) {
+                          await player.addInventoryItem(
+                              cur.cast<String, dynamic>());
+                        }
+                      }();
+                    }),
+                    const SizedBox(width: 10),
+                    _detailButton('ОТМЕНА', () => Navigator.pop(ctx)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   void _showItemDetail(
     BuildContext context, {
     required Map<String, dynamic> instance,
@@ -478,7 +687,10 @@ class InventoryScreen extends StatelessWidget {
       Map<String, dynamic> instance) {
     final info = _itemInfo(instance);
     final qty = (instance['quantity'] as num?)?.toInt() ?? 1;
-    return GestureDetector(
+    return InkWell(
+      customBorder: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
+      ),
       onTap: () => _showItemDetail(context,
           instance: instance,
           info: info,
@@ -548,6 +760,8 @@ class InventoryScreen extends StatelessWidget {
                     equipped: true,
                     equippedItem: equipped,
                     slotKey: slotKey);
+              } else {
+                _showSlotPicker(context, slotKey);
               }
             },
           ),
@@ -564,24 +778,29 @@ class InventoryScreen extends StatelessWidget {
               for (var i = 0; i < 4; i++)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 3),
-                  child: Container(
-                    width: 38,
-                    height: 38,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      border: Border.all(
-                          color: kGoldColor.withOpacity(0.45)),
-                      borderRadius: BorderRadius.circular(8),
-                      color: const Color(0x33221D18),
+                  child: GestureDetector(
+                    onTap: equipment['quick$i'] is Map
+                        ? () => _showQuickSlotDetail(context, i)
+                        : null,
+                    child: Container(
+                      width: 38,
+                      height: 38,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        border: Border.all(
+                            color: kGoldColor.withOpacity(0.45)),
+                        borderRadius: BorderRadius.circular(8),
+                        color: const Color(0x33221D18),
+                      ),
+                      child: equipment['quick$i'] is Map
+                          ? _itemIconW(
+                              _itemInfo(equipment['quick$i']
+                                  as Map<String, dynamic>)['icon']
+                                  ?.toString(),
+                              18,
+                              box: 30)
+                          : const SizedBox.shrink(),
                     ),
-                    child: equipment['quick$i'] is Map
-                        ? _itemIconW(
-                            _itemInfo(equipment['quick$i']
-                                as Map<String, dynamic>)['icon']
-                                ?.toString(),
-                            18,
-                            box: 30)
-                        : const SizedBox.shrink(),
                   ),
                 ),
             ],
