@@ -1,7 +1,7 @@
 name: aventoria
 description: Aventoria RPG — Flutter port of the Godot project.
 publish_to: "none"
-version: 1.0.78+82
+version: 1.0.79+83
 
 environment:
   sdk: ">=3.2.0 <4.0.0"

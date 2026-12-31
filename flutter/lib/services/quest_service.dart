@@ -4,7 +4,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'player_repository.dart';
-import 'guild_service.dart';
 import '../data/game_data.dart';
 
 class QuestState {
@@ -149,7 +148,9 @@ class QuestState {
   bool _hasItems(List<dynamic> inventory, String itemId, int count) {
     var total = 0;
     for (final inst in inventory) {
-      if (inst is Map<String, dynamic> && inst['id'] == itemId) total++;
+      if (inst is Map && inst['id']?.toString() == itemId) {
+        total += (inst['quantity'] as num?)?.toInt() ?? 1;
+      }
     }
     return total >= count;
   }
@@ -168,90 +169,133 @@ class QuestState {
 
   Future<Map<String, dynamic>?> complete(
       PlayerRepository player, Map<String, dynamic> quest) async {
-    final target = (quest['target_count'] as num?)?.toInt() ?? 1;
-    final current = (quest['current_count'] as num?)?.toInt() ?? 0;
-    if (current < target) return null;
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return null;
+    final userRef = FirebaseFirestore.instance.collection('users').doc(uid);
 
-    if (quest['type'] == 'collect') {
-      final inv = List<dynamic>.from(player.inventory);
-      var left = target;
-      inv.removeWhere((inst) {
-        if (left <= 0) return false;
-        if (inst is Map<String, dynamic> && inst['id'] == quest['target_id']) {
-          left--;
-          return true;
-        }
-        return false;
-      });
-      await player.replaceInventory(inv);
-    }
+    Map<String, dynamic>? reward;
+    List<dynamic>? newInv;
+    List<Map<String, dynamic>>? newMine;
+    int? newExp;
+    int? newLevel;
+    int? newGold;
+    int? newStatPoints;
+    int? newGuildPoints;
 
-    final exp = (quest['reward_exp'] as num?)?.toInt() ?? 0;
-    final gold = (quest['reward_gold'] as num?)?.toInt() ?? 0;
-    final points = (quest['reward_points'] as num?)?.toInt() ?? 1;
-
-    final oldPlayerExp = (player.data?['exp'] as num?)?.toInt() ?? 0;
-    final playerGold = player.gold;
-    final playerStatPoints = (player.data?['stat_points'] as num?)?.toInt() ?? 0;
-    final playerPoints = (player.data?['guild_quest_points'] as num?)?.toInt() ?? 0;
-    final questName = quest['name']?.toString() ?? '';
-    final levelBeforeLocal = (player.data?['level'] as num?)?.toInt() ?? 1;
-    int levelAfterLocal = levelBeforeLocal;
-    int statGainLocal = 0;
-
-    await FirebaseFirestore.instance
-        .runTransaction((tx) async {
-      final uid = FirebaseAuth.instance.currentUser?.uid;
-      if (uid == null) throw StateError('no user');
-      final ref = FirebaseFirestore.instance.collection('users').doc(uid);
-      final snap = await tx.get(ref);
+    // Одна транзакция: проверка квеста и предметов по свежему документу,
+    // списание, награда, удаление квеста и очки гильдии — атомарно.
+    // (Раньше было несколько отдельных записей: сбой между ними терял
+    // предметы без награды, а двойной тап мог провести завершение дважды.)
+    await FirebaseFirestore.instance.runTransaction((tx) async {
+      final snap = await tx.get(userRef);
       final data = snap.data() ?? const {};
+      final mine = ((data['my_quests'] as List<dynamic>?) ?? <dynamic>[])
+          .cast<Map<String, dynamic>>();
+      final idx = mine.indexWhere((q) => q['id'] == quest['id']);
+      if (idx < 0) return; // уже завершён
+      final q = mine[idx];
+      final target = (q['target_count'] as num?)?.toInt() ?? 1;
+      final inv =
+          List<dynamic>.from(data['inventory'] as List<dynamic>? ?? const []);
+      if (q['type'] == 'collect') {
+        var have = 0;
+        for (final inst in inv) {
+          if (inst is Map &&
+              inst['id']?.toString() == q['target_id']?.toString()) {
+            have += (inst['quantity'] as num?)?.toInt() ?? 1;
+          }
+        }
+        if (have < target) return; // предметов не хватает (устаревший кэш)
+        var left = target;
+        final cleaned = <dynamic>[];
+        for (final inst in inv) {
+          if (left > 0 &&
+              inst is Map &&
+              inst['id']?.toString() == q['target_id']?.toString()) {
+            final m = Map<String, dynamic>.from(inst);
+            final qty = (m['quantity'] as num?)?.toInt() ?? 1;
+            if (qty > left) {
+              m['quantity'] = qty - left;
+              cleaned.add(m);
+            }
+            left -= qty < left ? qty : left;
+            continue;
+          }
+          cleaned.add(inst);
+        }
+        newInv = cleaned;
+      } else {
+        final current = (q['current_count'] as num?)?.toInt() ?? 0;
+        if (current < target) return;
+      }
+      final exp = (q['reward_exp'] as num?)?.toInt() ?? 0;
+      final gold = (q['reward_gold'] as num?)?.toInt() ?? 0;
+      final points = (q['reward_points'] as num?)?.toInt() ?? 1;
       final oldExp = (data['exp'] as num?)?.toInt() ?? 0;
-      final newExp = oldExp + exp;
-      final levelAfter = 1 + newExp ~/ 300;
-      final statGain = (levelAfter - levelBeforeLocal) * 3;
-      tx.update(ref, {
+      final levelBefore = (data['level'] as num?)?.toInt() ?? 1;
+      newExp = oldExp + exp;
+      final levelAfter = 1 + newExp! ~/ 300;
+      var statGain = (levelAfter - levelBefore) * 3;
+      if (statGain < 0) statGain = 0;
+      newLevel = levelAfter;
+      newGold = ((data['gold'] as num?)?.toInt() ?? 0) + gold;
+      newStatPoints =
+          ((data['stat_points'] as num?)?.toInt() ?? 0) + statGain;
+      newGuildPoints =
+          ((data['guild_quest_points'] as num?)?.toInt() ?? 0) + points;
+
+      final upd = <String, dynamic>{
         'exp': newExp,
-        'level': levelAfter,
+        'level': newLevel,
         'gold': FieldValue.increment(gold),
         'stat_points': FieldValue.increment(statGain),
         'guild_quest_points': FieldValue.increment(points),
-      });
-      levelAfterLocal = levelAfter;
-      statGainLocal = statGain;
-    });
+      };
+      if (newInv != null) upd['inventory'] = newInv;
+      mine.removeAt(idx);
+      newMine = mine;
+      upd['my_quests'] = mine;
 
+      // Очки гильдии — тем же коммитом, если документ гильдии существует.
+      final gid = data['guild_id'] as String?;
+      if (gid != null && gid.isNotEmpty) {
+        final gRef =
+            FirebaseFirestore.instance.collection('guilds').doc(gid);
+        final gSnap = await tx.get(gRef);
+        if (gSnap.exists) {
+          tx.update(gRef, {
+            'guild_points': FieldValue.increment(points),
+          });
+        }
+      }
+      tx.update(userRef, upd);
+      reward = {
+        'exp': exp,
+        'gold': gold,
+        'points': points,
+        'name': q['name']?.toString() ?? quest['name']?.toString() ?? '',
+      };
+    });
+    if (reward == null) return null;
+    final gold = reward!['gold'] as int;
     if (gold > 0) {
       await PlayerRepository.logIncome(gold, 'quest');
     }
-
-    // Очки идут и в копилку гильдии (если игрок в гильдии)
-    await GuildService.instance.addGuildPoints(points);
-
-    final mine =
-        ((player.data?['my_quests'] as List<dynamic>?) ?? <dynamic>[])
-            .cast<Map<String, dynamic>>();
-    mine.removeWhere((q) => q['id'] == quest['id']);
-    await player.replaceField('my_quests', mine);
     final statsPvp = Map<String, dynamic>.from(
         player.data?['stats_pvp'] as Map<String, dynamic>? ?? const {});
     statsPvp['earned'] =
         ((statsPvp['earned'] as num?)?.toInt() ?? 0) + gold;
     player.applyData({
       ...?player.data,
-      'exp': oldPlayerExp + exp,
-      'level': levelAfterLocal,
-      'gold': playerGold + gold,
-      'stat_points': playerStatPoints + statGainLocal,
-      'guild_quest_points': playerPoints + points,
+      if (newInv != null) 'inventory': newInv,
+      'my_quests': newMine,
+      'exp': newExp,
+      'level': newLevel,
+      'gold': newGold,
+      'stat_points': newStatPoints,
+      'guild_quest_points': newGuildPoints,
       'stats_pvp': statsPvp,
     });
-
-    return {
-      'exp': exp,
-      'gold': gold,
-      'points': points,
-      'name': questName,
-    };
+    return reward;
   }
 }

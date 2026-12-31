@@ -269,12 +269,14 @@ class WorldBossService {
   Future<void> submitSelection({
     required String roomId,
     required String uid,
+    required int round,
     required String atk,
     String atk2 = '',
     required Set<String> def,
   }) async {
     await _db.collection('boss_rooms').doc(roomId).set({
       'sels.$uid': {
+        'r': round,
         'atk': atk,
         if (atk2.isNotEmpty) 'atk2': atk2,
         'def': def.toList(),
@@ -306,10 +308,16 @@ class WorldBossService {
       final selsRaw = room['sels'] as Map<dynamic, dynamic>? ?? const {};
       final sels = <String, Map<String, dynamic>>{};
       final parts = attackParts.keys.toList();
+      final curRound = (room['round'] as num?)?.toInt() ?? 0;
       for (final uid in players.keys) {
         final raw = selsRaw[uid];
-        sels[uid] = raw is Map
-            ? Map<String, dynamic>.from(raw)
+        final selMap = raw is Map ? Map<String, dynamic>.from(raw) : null;
+        final selRound = (selMap?['r'] as num?)?.toInt();
+        // Поздний сабмит прошлого раунда не должен уезжать в следующий;
+        // старые комнаты без поля r принимаем как раньше (совместимость).
+        sels[uid] = selMap != null &&
+                (selRound == null || selRound == curRound)
+            ? selMap
             : {
                 'atk': parts[Random(((room['round_seed'] as num?)
                             ?.toInt() ??

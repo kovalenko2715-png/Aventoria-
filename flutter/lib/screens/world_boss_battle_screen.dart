@@ -142,6 +142,7 @@ class _WorldBossBattleScreenState extends State<WorldBossBattleScreen> {
     await _svc.submitSelection(
       roomId: widget.roomId,
       uid: _myUid!,
+      round: _roundNo,
       atk: _selAtk!,
       atk2: _selAtk2 ?? '',
       def: _selDef,
@@ -218,6 +219,7 @@ class _WorldBossBattleScreenState extends State<WorldBossBattleScreen> {
           await _svc.submitSelection(
             roomId: widget.roomId,
             uid: _myUid!,
+            round: round,
             atk: parts[rng.nextInt(parts.length)],
             atk2: _myDualWield ? parts[rng.nextInt(parts.length)] : '',
             def: {
