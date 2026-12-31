@@ -166,6 +166,16 @@ class _BattleScreenState extends State<BattleScreen> {
     // Остаток HP после боя уходит в постоянное здоровье игрока
     // (поражение — 0), дальше работает реген вне боя.
     await PlayerRepository.instance.settleBattleHp(_engine.player.hp);
+    if (_engine.victory) {
+      final statsPvpBefore =
+          PlayerRepository.instance.data?['stats_pvp']
+              as Map<String, dynamic>?;
+      final monstersBefore =
+          (statsPvpBefore?['monsters'] as num?)?.toInt() ?? 0;
+      if (monstersBefore == 0) {
+        await PlayerRepository.logEvent('first_battle_win');
+      }
+    }
     final result = await PlayerRepository.instance
         .grantBattleRewards(gold: gold, exp: exp, victory: _engine.victory);
     await QuestState.instance.recordKillProgress(

@@ -118,6 +118,8 @@ class DailyRewardService {
       final gold = result['gold'] as int;
       await PlayerRepository.logIncome(
           gold, 'daily', playerName: PlayerRepository.instance.name);
+      await PlayerRepository.logEvent(
+          'daily_claim', {'streak': result['streak']});
       return result;
     } catch (e) {
       return 'Ошибка: $e';

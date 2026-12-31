@@ -131,8 +131,15 @@ class PlayerRepository extends ChangeNotifier {
       await ref.set(fresh);
       final created = await ref.get();
       _data = created.data();
+      await logEvent('register');
     } else {
       _data = doc.data();
+      final createdAt = doc.data()?['created_at'];
+      await logEvent('session_start', {
+        if (createdAt is Timestamp)
+          'days_since':
+              DateTime.now().difference(createdAt.toDate()).inDays,
+      });
     }
     _loaded = true;
     notifyListeners();
@@ -181,6 +188,22 @@ class PlayerRepository extends ChangeNotifier {
     } catch (_) {}
   }
 
+
+  /// Аналитика воронки: события в коллекцию analytics (правила — только
+  /// создание своих записей, чтение только владельцем проекта).
+  static Future<void> logEvent(String event,
+      [Map<String, dynamic> extra = const {}]) async {
+    final id = FirebaseAuth.instance.currentUser?.uid;
+    if (id == null) return;
+    try {
+      await FirebaseFirestore.instance.collection('analytics').add({
+        'uid': id,
+        'event': event,
+        'ts': FieldValue.serverTimestamp(),
+        ...extra,
+      });
+    } catch (_) {}
+  }
 
   /// Журнал дохода (анти-чит): каждая выдача золота пишется
   /// в income_log. Править/удалять записи нельзя никому.

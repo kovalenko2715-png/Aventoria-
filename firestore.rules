@@ -95,5 +95,11 @@ service cloud.firestore {
     match /boss_rooms/{docId} {
       allow read, write: if signedIn();
     }
+
+    match /analytics/{id} {
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow read: if isGameOwner();
+      allow update, delete: if false;
+    }
   }
 }

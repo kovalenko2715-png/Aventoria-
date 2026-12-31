@@ -264,6 +264,7 @@ Future<void> maybeShowSectionIntro(BuildContext context, String title) async {
 Future<void> markTutorialDone() async {
   try {
     await PlayerRepository.instance.replaceField('tutorial_done', true);
+    await PlayerRepository.logEvent('tutorial_done');
   } catch (_) {}
 }
 
