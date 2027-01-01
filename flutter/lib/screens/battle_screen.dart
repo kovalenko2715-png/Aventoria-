@@ -15,6 +15,7 @@ import '../services/push_notify.dart';
 import '../services/quest_service.dart';
 import '../services/resource_service.dart';
 import '../widgets/game_image.dart';
+import '../widgets/doll_panel.dart';
 import '../widgets/mob_art.dart';
 
 class BattleScreen extends StatefulWidget {
@@ -433,7 +434,7 @@ class _BattleScreenState extends State<BattleScreen> {
       ),
       body: Column(
         children: [
-          SizedBox(height: 252, child: _battlefield()),
+          SizedBox(height: 330, child: _battlefield()),
           const Divider(height: 1, color: Colors.black26),
           Expanded(child: _logPanel()),
           _choicePanels(),
@@ -454,8 +455,20 @@ class _BattleScreenState extends State<BattleScreen> {
           Expanded(child: _playerPanel()),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: Text('⚔️',
-                style: TextStyle(fontSize: 24, color: kGoldColor)),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('⚔️ ПОЕДИНОК',
+                    style: TextStyle(
+                        color: kGoldColor,
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold)),
+                const SizedBox(height: 4),
+                Text('раунд ${_engine.round + 1}',
+                    style: const TextStyle(
+                        color: Colors.white70, fontSize: 11)),
+              ],
+            ),
           ),
           Expanded(child: _enemyPanel()),
         ],
@@ -573,63 +586,47 @@ class _BattleScreenState extends State<BattleScreen> {
     final equipment =
         (player.data?['equipment'] as Map<String, dynamic>?) ?? const {};
     final look = player.data?['look']?.toString() ?? '';
-    final doll = Container(
-      width: 108,
-      height: 140,
-      decoration: BoxDecoration(
-        border: Border.all(color: kGoldColor, width: 1.5),
-        borderRadius: BorderRadius.circular(8),
-        color: const Color(0x33221D18),
-      ),
-      child: look.isNotEmpty &&
-              (look.startsWith('http') ||
-                  ResourceService.instance.filePath(look) != null)
-          ? ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: Padding(
-                padding: const EdgeInsets.all(2),
-                child: GameImage(look, fit: BoxFit.contain)))
-          : const Center(
-              child: Text('🧍',
-                  style: TextStyle(fontSize: 44, color: Colors.white24)),
-            ),
-    );
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         _fighterCaption(_engine.player, const Color(0xFF2E7D32)),
-        const SizedBox(height: 6),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            _gearColumn(equipment,
-                ['mask', 'helmet', 'armor', 'shirt', 'pants', 'boots'],
-                size: 20),
-            const SizedBox(width: 5),
-            doll,
-            const SizedBox(width: 5),
-            _gearColumn(
-                equipment,
-                [
-                  'weapon',
-                  'weapon2',
-                  'shield',
-                  'gloves',
-                  'cloak',
-                  'necklace',
-                  'bracelet'
-                ],
-                size: 20),
-          ],
+        const SizedBox(height: 4),
+        DollPanel(
+          equipment: equipment,
+          look: look,
+          slotSize: 20,
+          dollWidth: 92,
+          dollHeight: 118,
         ),
-        const SizedBox(height: 3),
-        _gearColumn(equipment,
-            const ['wings', 'earring1', 'earring2', 'ring1', 'ring2', 'bag', 'rune'],
-            size: 17),
-        const SizedBox(height: 3),
+        const SizedBox(height: 4),
         _quickSlotsRow(),
-        const SizedBox(height: 3),
-        _miniStats(_engine.player, true),
+        const SizedBox(height: 4),
+        _statsGrid(equipment),
+      ],
+    );
+  }
+
+  /// Статы под куклой: голые очки + прирост от шмота (как в профиле).
+  Widget _statsGrid(Map<String, dynamic> equipment) {
+    final stats = PlayerRepository.instance.statsMap;
+    int eff(String k) =>
+        ((stats[k] as num?)?.toInt() ?? 0) +
+        CombatService.gearBonus(equipment, k);
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 10,
+      runSpacing: 1,
+      children: [
+        for (final k in playerStatOrder)
+          SizedBox(
+            width: 96,
+            child: Text(
+              '${playerStatNames[k] ?? k}: ${eff(k)}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white70, fontSize: 10),
+            ),
+          ),
       ],
     );
   }
@@ -638,33 +635,23 @@ class _BattleScreenState extends State<BattleScreen> {
     final gear = mobGear[widget.mob.id] ??
         mobGear[widget.mob.id.replaceFirst('boss_', '')] ??
         const {'weapon': '⚔️', 'armor': '🛡️'};
-    final art = Container(
-      width: 108,
-      height: 152,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        border: Border.all(color: const Color(0xFFCC4D4D), width: 1.5),
-        borderRadius: BorderRadius.circular(8),
-        color: const Color(0x33221D18),
-      ),
-      child: MobArt(widget.mob.id, widget.mob.emoji, width: 100, height: 144),
-    );
+    final gearMap = <String, dynamic>{
+      for (final en in gear.entries) en.key: {'icon': en.value},
+    };
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         _fighterCaption(_engine.enemy, const Color(0xFFB71C1C)),
-        const SizedBox(height: 6),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            _mobGearColumn(gear, front: false),
-            const SizedBox(width: 6),
-            art,
-            const SizedBox(width: 6),
-            _mobGearColumn(gear, front: true),
-          ],
+        const SizedBox(height: 4),
+        DollPanel(
+          equipment: gearMap,
+          look: 'images/mobs/${widget.mob.id}.png',
+          fallbackIcon: widget.mob.emoji,
+          slotSize: 20,
+          dollWidth: 92,
+          dollHeight: 118,
         ),
-        const SizedBox(height: 5),
+        const SizedBox(height: 4),
         _miniStats(_engine.enemy, false),
       ],
     );
@@ -729,15 +716,39 @@ class _BattleScreenState extends State<BattleScreen> {
   Widget _zoneRows() {
     Widget zoneBtn(String part, Color accent, bool on, VoidCallback tap) {
       return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 3),
+        padding: const EdgeInsets.only(bottom: 3),
         child: SizedBox(
-          width: 92,
+          width: 170,
+          height: 26,
           child: OutlinedButton(
             onPressed: tap,
             style: OutlinedButton.styleFrom(
               backgroundColor: on ? accent : null,
               side: BorderSide(color: on ? Colors.white : accent),
-              padding: const EdgeInsets.symmetric(vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: const Size(0, 0),
+            ),
+            child: Text(
+              attackPartNames[part]!,
+              maxLines: 1,
+              style: const TextStyle(fontSize: 11, color: Colors.white),
+            ),
+          ),
+        ),
+      );
+    }
+
+    Widget zoneChip(String part, Color accent, bool on, VoidCallback tap) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2),
+        child: SizedBox(
+          width: 84,
+          child: OutlinedButton(
+            onPressed: tap,
+            style: OutlinedButton.styleFrom(
+              backgroundColor: on ? accent : null,
+              side: BorderSide(color: on ? Colors.white : accent),
+              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
               minimumSize: const Size(0, 0),
             ),
             child: Text(
@@ -750,95 +761,108 @@ class _BattleScreenState extends State<BattleScreen> {
       );
     }
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          _combat.dualWield
-              ? 'АТАКА — оружие 1:'
-              : 'АТАКА — выбери 1 зону:',
-          style: const TextStyle(fontSize: 11, color: Colors.white70),
-        ),
-        const SizedBox(height: 4),
-        Wrap(
-          alignment: WrapAlignment.center,
-          children: [
-            for (final part in attackParts.keys)
-              zoneBtn(part, const Color(0xFFCC4D4D),
-                  _engine.selectedAttack == part,
-                  () => _engine.selectAttack(part)),
-          ],
-        ),
-        if (_combat.dualWield) ...[
-          const SizedBox(height: 5),
-          Text('АТАКА — оружие 2 (удар слабее):',
-              style: const TextStyle(fontSize: 11, color: Colors.white70)),
-          const SizedBox(height: 4),
-          Wrap(
-            alignment: WrapAlignment.center,
+        Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
+              Text(
+                _combat.dualWield ? 'АТАКА — оружие 1' : 'АТАКА',
+                style: const TextStyle(
+                    color: kGoldColor,
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 4),
               for (final part in attackParts.keys)
-                zoneBtn(part, const Color(0xFFCC7A4D),
-                    _engine.selectedAttack2 == part,
-                    () => _engine.selectAttack2(part)),
+                zoneBtn(part, const Color(0xFFCC4D4D),
+                    _engine.selectedAttack == part,
+                    () => _engine.selectAttack(part)),
+              if (_combat.dualWield) ...[
+                const Padding(
+                  padding: EdgeInsets.only(top: 4, bottom: 4),
+                  child: Text('Оружие 2 (слабее):',
+                      style: TextStyle(color: Colors.white70, fontSize: 10)),
+                ),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  children: [
+                    for (final part in attackParts.keys)
+                      zoneChip(part, const Color(0xFFCC7A4D),
+                          _engine.selectedAttack2 == part,
+                          () => _engine.selectAttack2(part)),
+                  ],
+                ),
+              ],
             ],
           ),
-        ],
-        const SizedBox(height: 8),
-        Text('ЗАЩИТА — выбери 2 зоны (${_engine.selectedDefense.length}/2):',
-            style: const TextStyle(fontSize: 11, color: Colors.white70)),
-        const SizedBox(height: 4),
-        Wrap(
-          alignment: WrapAlignment.center,
-          children: [
-            for (final part in attackParts.keys)
-              zoneBtn(part, const Color(0xFF4D6ECC),
-                  _engine.selectedDefense.contains(part),
-                  () => _engine.toggleDefense(part)),
-          ],
         ),
-        const SizedBox(height: 8),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SizedBox(
-              width: 240,
-              height: 44,
-              child: FilledButton(
-                onPressed: _engine.readyToStrike ? _engine.strike : null,
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFFB71C1C),
-                ),
-                child: Text(
-                  _engine.finished ? 'Бой окончен' : 'УДАРИТЬ!',
-                  style: const TextStyle(
-                      fontSize: 17, fontWeight: FontWeight.bold),
-                ),
-              ),
-            ),
-            if (widget.allowAutoBattle) ...[
-              const SizedBox(width: 10),
+        SizedBox(
+          width: 200,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 28),
               SizedBox(
-                width: 130,
-                height: 44,
-                child: OutlinedButton(
-                  onPressed: _engine.finished ? null : _toggleAutoBattle,
-                  style: OutlinedButton.styleFrom(
-                    side: BorderSide(
-                        color: _autoBattle ? Colors.green : kGoldColor),
-                    backgroundColor: const Color(0xFF221D18),
+                width: 190,
+                height: 48,
+                child: FilledButton(
+                  onPressed: _engine.readyToStrike ? _engine.strike : null,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFFB71C1C),
                   ),
                   child: Text(
-                    _autoBattle ? '⏸ АВТО' : '⚡ АВТО',
+                    _engine.finished ? 'Бой окончен' : 'УДАРИТЬ!',
                     style: const TextStyle(
-                        color: kGoldColor,
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold),
+                        fontSize: 17, fontWeight: FontWeight.bold),
                   ),
                 ),
               ),
+              if (widget.allowAutoBattle) ...[
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: 190,
+                  height: 40,
+                  child: OutlinedButton(
+                    onPressed: _engine.finished ? null : _toggleAutoBattle,
+                    style: OutlinedButton.styleFrom(
+                      side: BorderSide(
+                          color: _autoBattle ? Colors.green : kGoldColor),
+                      backgroundColor: const Color(0xFF221D18),
+                    ),
+                    child: Text(
+                      _autoBattle ? '⏸ АВТО' : '⚡ АВТО',
+                      style: const TextStyle(
+                          color: kGoldColor,
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
+        ),
+        Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'ЗАЩИТА (${_engine.selectedDefense.length}/2)',
+                style: const TextStyle(
+                    color: kGoldColor,
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 4),
+              for (final part in attackParts.keys)
+                zoneBtn(part, const Color(0xFF4D6ECC),
+                    _engine.selectedDefense.contains(part),
+                    () => _engine.toggleDefense(part)),
+            ],
+          ),
         ),
       ],
     );
