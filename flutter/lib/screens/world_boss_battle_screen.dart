@@ -142,7 +142,7 @@ class _WorldBossBattleScreenState extends State<WorldBossBattleScreen> {
         PlayerRepository.instance.data?['equipment'] as Map<String, dynamic>? ??
             const {};
     return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
+      mainAxisAlignment: MainAxisAlignment.start,
       children: [
         for (var i = 0; i < 4; i++)
           Padding(
@@ -543,6 +543,21 @@ class _WorldBossBattleScreenState extends State<WorldBossBattleScreen> {
               ],
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 2),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('СЛОТЫ РАСХОДНИКОВ',
+                    style: TextStyle(
+                        color: kGoldColor,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600)),
+                const SizedBox(height: 3),
+                _quickRow(),
+              ],
+            ),
+          ),
           const Divider(height: 1, color: Colors.black26),
           Expanded(
             child: Container(
@@ -663,8 +678,6 @@ class _WorldBossBattleScreenState extends State<WorldBossBattleScreen> {
                                 })),
                     ],
                   ),
-                  _quickRow(),
-                  const SizedBox(height: 8),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
