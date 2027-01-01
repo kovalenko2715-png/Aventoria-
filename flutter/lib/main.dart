@@ -311,6 +311,11 @@ class _AventoriaAppState extends State<AventoriaApp>
       _msgOpenedSub =
           FirebaseMessaging.onMessageOpenedApp.listen(_handlePushTap);
       FirebaseMessaging.onMessage.listen((m) {
+        // Обновление в foreground покажет игровая плашка — сразу проверяем.
+        if (m.data['type']?.toString() == 'update_available') {
+          if (mounted) unawaited(_checkUpdates());
+          return;
+        }
         final n = m.notification;
         if (n != null && mounted) {
           unawaited(
@@ -615,7 +620,8 @@ class _AventoriaAppState extends State<AventoriaApp>
       if (upd.notifiedTag != upd.latestTag) {
         upd.notifiedTag = upd.latestTag;
         unawaited(PushNotify.instance.showUpdateAvailable(upd.latestTag));
-        unawaited(PushNotify.instance.scheduleUpdateReminder(upd.latestTag));
+        // Напоминание на завтра не ставим: серверный планировщик сам
+        // оповестит о новой версии сразу при релизе (см. functions).
       }
       final tag = upd.latestTag;
       final sizeMb = _modSize(upd.apkSize);

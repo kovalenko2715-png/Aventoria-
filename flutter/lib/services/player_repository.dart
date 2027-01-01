@@ -387,39 +387,55 @@ class PlayerRepository extends ChangeNotifier {
       final msg = FirebaseMessaging.instance;
       await msg.requestPermission(alert: true, badge: true, sound: true);
       final token = await msg.getToken();
-      if (token != null &&
-          token.isNotEmpty &&
-          data?['fcm_token'] != token) {
-        await FirebaseFirestore.instance
-            .collection('users')
-            .doc(id)
-            .update({'fcm_token': token});
-        applyData({...?data, 'fcm_token': token});
+      final tokens =
+          ((data?['fcm_tokens'] as List<dynamic>?) ?? const [])
+              .map((e) => e.toString())
+              .toSet();
+      if (token != null && token.isNotEmpty && !tokens.contains(token)) {
+        await FirebaseFirestore.instance.collection('users').doc(id).update({
+          'fcm_token': token,
+          'fcm_tokens': FieldValue.arrayUnion([token]),
+        });
+        applyData({
+          ...?data,
+          'fcm_token': token,
+          'fcm_tokens': [...tokens, token],
+        });
       }
       if (!_fcmSubscribed) {
         _fcmSubscribed = true;
         msg.onTokenRefresh.listen((t) async {
           try {
-            await FirebaseFirestore.instance
-                .collection('users')
-                .doc(id)
-                .update({'fcm_token': t});
+            await FirebaseFirestore.instance.collection('users').doc(id).update({
+              'fcm_token': t,
+              'fcm_tokens': FieldValue.arrayUnion([t]),
+            });
           } catch (_) {}
         });
       }
     } catch (_) {}
   }
 
-  /// Пересчитать момент полного HP и (пере)запланировать/отменить пуш.
+  /// Момент полного HP пишется в документ (hp_full_at): серверный
+  /// планировщик по нему шлёт пуш, даже когда игра полностью закрыта.
+  /// Локальный пуш больше не ставим (дубль с серверным).
   Future<void> _scheduleHpFullReminder() async {
+    final id = uid;
+    if (id == null || _data == null) return;
     try {
+      int? fullAt;
       final maxHp = effectiveMaxHp;
-      if (maxHp <= 0 || currentHp >= maxHp) {
-        await PushNotify.instance.cancelHpFull();
-        return;
+      if (maxHp > 0 && currentHp < maxHp) {
+        fullAt = CombatService.hpFullAtMs(
+            data, maxHp, _serverNow().millisecondsSinceEpoch);
       }
-      await PushNotify.instance.scheduleHpFull(CombatService.hpFullAtMs(
-          data, maxHp, _serverNow().millisecondsSinceEpoch));
+      final prev = (_data!['hp_full_at'] as num?)?.toInt();
+      if (prev == fullAt) return;
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(id)
+          .update({'hp_full_at': fullAt});
+      applyData({..._data!, 'hp_full_at': fullAt});
     } catch (_) {}
   }
 
