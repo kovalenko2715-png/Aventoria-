@@ -37,7 +37,7 @@ class MonsterSelectScreen extends StatelessWidget {
                 style: const TextStyle(color: kGoldColor, fontSize: 12),
               ),
               // Как в оригинале: тап — окно с информацией, в бой — только из него.
-              onTap: () => showMobInfoWindow(context, mob),
+              onTap: () => showMobInfoWindow(context, mob, allowAutoBattle: true),
             ),
           );
         },

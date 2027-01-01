@@ -575,7 +575,7 @@ class _BattleScreenState extends State<BattleScreen> {
     final look = player.data?['look']?.toString() ?? '';
     final doll = Container(
       width: 108,
-      height: 152,
+      height: 140,
       decoration: BoxDecoration(
         border: Border.all(color: kGoldColor, width: 1.5),
         borderRadius: BorderRadius.circular(8),
@@ -626,6 +626,8 @@ class _BattleScreenState extends State<BattleScreen> {
         _gearColumn(equipment,
             const ['wings', 'earring1', 'earring2', 'ring1', 'ring2', 'bag', 'rune'],
             size: 17),
+        const SizedBox(height: 3),
+        _quickSlotsRow(),
         const SizedBox(height: 3),
         _miniStats(_engine.player, true),
       ],
@@ -796,8 +798,6 @@ class _BattleScreenState extends State<BattleScreen> {
           ],
         ),
         const SizedBox(height: 8),
-        _quickSlotsRow(),
-        const SizedBox(height: 10),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [

@@ -798,12 +798,18 @@ class InventoryScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final player = PlayerRepository.instance;
-    final inventory = player.inventory;
-    final equipment =
-        (player.data?['equipment'] as Map<String, dynamic>?) ?? {};
-    final look = player.data?['look']?.toString() ?? '';
 
-    Widget equipColumn() {
+    // Данные читаем внутри builder: иначе захватили бы списки на момент
+    // первой сборки, и надевания/снятия не показывались без перезахода.
+    return ListenableBuilder(
+      listenable: player,
+      builder: (context, _) {
+        final inventory = player.inventory;
+        final equipment =
+            (player.data?['equipment'] as Map<String, dynamic>?) ?? {};
+        final look = player.data?['look']?.toString() ?? '';
+
+        Widget equipColumn() {
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -869,10 +875,8 @@ class InventoryScreen extends StatelessWidget {
       );
     }
 
-    return ListenableBuilder(
-      listenable: player,
-      builder: (context, _) => ModuleWindow(
-        title: 'ИНВЕНТАРЬ',
+        return ModuleWindow(
+          title: 'ИНВЕНТАРЬ',
       child: SingleChildScrollView(
         child: Column(
           children: [
@@ -923,7 +927,8 @@ class InventoryScreen extends StatelessWidget {
           ],
         ),
       ),
-      ),
+        ),
+      },
     );
   }
 }

@@ -432,7 +432,7 @@ class _PvpBattleScreenState extends State<PvpBattleScreen> {
     final look = s['look']?.toString() ?? '';
     final doll = Container(
       width: 108,
-      height: 152,
+      height: 120,
       decoration: BoxDecoration(
         border: Border.all(
             color: isMe ? kGoldColor : const Color(0xFFCC4D4D), width: 1.5),
@@ -477,6 +477,10 @@ class _PvpBattleScreenState extends State<PvpBattleScreen> {
         ),
         const SizedBox(height: 3),
         _statLine(s),
+        if (isMe) ...[
+          const SizedBox(height: 4),
+          _quickRow(),
+        ],
         if (isMe && _myReady)
           const Padding(
             padding: EdgeInsets.only(top: 2),
@@ -676,8 +680,7 @@ class _PvpBattleScreenState extends State<PvpBattleScreen> {
                               })),
                   ],
                 ),
-                _quickRow(),
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
                 Center(
                   child: SizedBox(
                     width: 240,

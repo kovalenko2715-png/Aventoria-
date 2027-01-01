@@ -83,7 +83,7 @@ class _MapScreenState extends State<MapScreen> {
     final mob = _mobById(enemy['mob_id']?.toString());
     if (mob == null) return;
     Navigator.push(context,
-        MaterialPageRoute(builder: (_) => BattleScreen(mob: mob)));
+        MaterialPageRoute(builder: (_) => BattleScreen(mob: mob, allowAutoBattle: true)));
   }
 
   void _openLocation(
@@ -175,7 +175,7 @@ class _MapScreenState extends State<MapScreen> {
                                     context,
                                     MaterialPageRoute(
                                         builder: (_) =>
-                                            BattleScreen(mob: mob)));
+                                            BattleScreen(mob: mob, allowAutoBattle: true)));
                               }
                             },
                             child: Text(
