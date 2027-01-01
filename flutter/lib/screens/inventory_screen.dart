@@ -927,7 +927,7 @@ class InventoryScreen extends StatelessWidget {
           ],
         ),
       ),
-        ),
+      );
       },
     );
   }
