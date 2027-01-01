@@ -268,6 +268,181 @@ Future<void> markTutorialDone() async {
   } catch (_) {}
 }
 
+/// Шаг ведёного тура по живому меню: [action] — программное действие
+/// (открыть меню/модуль), [moduleTitle] — шаг завершается возвратом
+/// из этого модуля, [advanceOnBurgerOpen] — завершается открытием бургера.
+class GuidedStep {
+  final GlobalKey? key;
+  final String title;
+  final String text;
+  final String? actionLabel;
+  final VoidCallback? action;
+  final String? moduleTitle;
+  final bool advanceOnBurgerOpen;
+  const GuidedStep({
+    this.key,
+    required this.title,
+    required this.text,
+    this.actionLabel,
+    this.action,
+    this.moduleTitle,
+    this.advanceOnBurgerOpen = false,
+  });
+}
+
+/// Оверлей ведёного тура внутри экрана хаба: вуаль с настоящим «окном»
+/// (тапы проходят только в подсвеченный элемент, остальное закрыто),
+/// пузырь подсказки с кнопками. Живёт в дереве хаба, поэтому при
+/// открытии модуля уезжает под него и возвращается после закрытия.
+class GuidedTourOverlay extends StatelessWidget {
+  final GuidedStep step;
+  final int index;
+  final int total;
+  final VoidCallback onNext;
+  final VoidCallback onSkip;
+  final VoidCallback onAction;
+  const GuidedTourOverlay({
+    super.key,
+    required this.step,
+    required this.index,
+    required this.total,
+    required this.onNext,
+    required this.onSkip,
+    required this.onAction,
+  });
+
+  Rect? _targetRect() {
+    final ctx = step.key?.currentContext;
+    if (ctx == null) return null;
+    final box = ctx.findRenderObject();
+    if (box is! RenderBox || !box.attached) return null;
+    return box.localToGlobal(Offset.zero) & box.size;
+  }
+
+  Widget _barrier() => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {},
+        child: Container(color: const Color(0xD2100A06)),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final screen = MediaQuery.of(context).size;
+    final rect = _targetRect();
+    const bubbleWidth = 320.0;
+    const bubbleGap = 12.0;
+    Offset bubblePos;
+    if (rect != null) {
+      final below = rect.bottom + bubbleGap;
+      bubblePos = Offset(
+        (screen.width - bubbleWidth) / 2,
+        below + 190 <= screen.height ? below : rect.top - bubbleGap - 190,
+      );
+    } else {
+      bubblePos =
+          Offset((screen.width - bubbleWidth) / 2, screen.height * 0.38);
+    }
+    final isLast = index >= total - 1;
+    return Stack(
+      children: [
+        if (rect == null)
+          Positioned.fill(child: _barrier())
+        else ...[
+          Positioned(left: 0, top: 0, right: 0, height: rect.top, child: _barrier()),
+          Positioned(left: 0, right: 0, top: rect.bottom, bottom: 0, child: _barrier()),
+          Positioned(left: 0, top: rect.top, width: rect.left, height: rect.height, child: _barrier()),
+          Positioned(left: rect.right, top: rect.top, width: screen.width - rect.right, height: rect.height, child: _barrier()),
+          Positioned.fromRect(
+            rect: rect.inflate(6),
+            child: IgnorePointer(
+              child: Container(
+                decoration: BoxDecoration(
+                  border: Border.all(
+                      color: kGoldColor.withOpacity(0.9), width: 2.5),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+          ),
+        ],
+        Positioned(
+          left: bubblePos.dx
+              .clamp(8.0, (screen.width - bubbleWidth - 8).clamp(8.0, double.infinity))
+              .toDouble(),
+          top: bubblePos.dy.clamp(8.0, (screen.height - 210).clamp(8.0, double.infinity)).toDouble(),
+          child: Container(
+            width: bubbleWidth,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0xFA1A1A1A),
+              border:
+                  Border.all(color: kGoldColor.withOpacity(0.8), width: 2),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${index + 1}/$total • ${step.title}',
+                    style: const TextStyle(
+                        color: kGoldColor,
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold)),
+                const SizedBox(height: 6),
+                Text(step.text,
+                    softWrap: true,
+                    style: const TextStyle(
+                        color: Colors.white, fontSize: 13, height: 1.3)),
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: onSkip,
+                      child: const Text('ПРОПУСТИТЬ',
+                          style: TextStyle(
+                              color: Colors.white54, fontSize: 12)),
+                    ),
+                    const SizedBox(width: 8),
+                    if (step.actionLabel != null)
+                      ElevatedButton(
+                        onPressed: onAction,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF2A2A2A),
+                          side: BorderSide(
+                              color: kGoldColor.withOpacity(0.7)),
+                        ),
+                        child: Text(step.actionLabel!,
+                            style: const TextStyle(
+                                color: kGoldColor,
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold)),
+                      )
+                    else
+                      ElevatedButton(
+                        onPressed: onNext,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF2A2A2A),
+                          side: BorderSide(
+                              color: kGoldColor.withOpacity(0.7)),
+                        ),
+                        child: Text(isLast ? 'ГОТОВО' : 'ДАЛЕЕ',
+                            style: const TextStyle(
+                                color: kGoldColor,
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold)),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _TutorialDialog extends StatefulWidget {
   final List<TutorialStep> steps;
   final VoidCallback? onDone;

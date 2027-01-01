@@ -293,70 +293,165 @@ class _MainScreenState extends State<MainScreen>
       unawaited(PvpService.instance.sweepAbandonedChallenges());
     }
     if (tutorialPending) {
-      WidgetsBinding.instance.addPostFrameCallback((_) async {
-        await _offerTutorial();
-        // После обучения показываем календарь, если награда не забрана.
-        if (mounted &&
-            _player.isLoaded &&
-            DailyRewardService.canClaim(_player.data)) {
-          _openModule('Ежедневка');
-        }
+      // Ведёный тур по живому меню: стартует сам, ведёт по шагам,
+      // остальной интерфейс на это время закрыт оверлеем.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _startTour();
       });
+    }
+  }
+
+  bool _tourActive = false;
+  int _tourIndex = 0;
+  List<GuidedStep> _tourSteps = const [];
+
+  GuidedStep? get _currentTourStep =>
+      (_tourActive && _tourIndex >= 0 && _tourIndex < _tourSteps.length)
+          ? _tourSteps[_tourIndex]
+          : null;
+
+  /// Ведёный тур по живому меню: сам открывает меню и модули по ходу,
+  /// остальной интерфейс на время тура закрыт оверлеем.
+  void _startTour() {
+    _tourSteps = [
+      const GuidedStep(
+          title: 'ДОБРО ПОЖАЛОВАТЬ!',
+          text: 'Покажем, где что находится в Aventoria. Иди за подсветкой: '
+              'остальное пока закрыто, нажимать нужно только подсвеченное.'),
+      GuidedStep(
+          key: _tutorialKeys['topbar'],
+          title: 'ВЕРХНЯЯ ПАНЕЛЬ',
+          text: 'Сверху — твоё золото и руны, уровень и опыт. Уровень '
+              'растёт за победы в боях.'),
+      GuidedStep(
+          key: _tutorialKeys['menu'],
+          title: 'МЕНЮ',
+          text: 'Кнопка «≡ Меню» открывает профиль, инвентарь, задания, '
+              'почту и настройки.',
+          actionLabel: 'Открыть меню',
+          action: () => setState(() => _burgerOpen = true),
+          advanceOnBurgerOpen: true),
+      GuidedStep(
+          key: _tutorialKeys['burgerPanel'],
+          title: 'МЕНЮ',
+          text: 'Здесь профиль, инвентарь, задания, ежедневная награда, '
+              'почта и настройки. Всё своё — в одном месте.'),
+      GuidedStep(
+          key: _tutorialKeys['burger_Профиль'],
+          title: 'ПРОФИЛЬ',
+          text: 'В профиле — твой персонаж, характеристики и надетый шмот. '
+              'Заглянем внутрь.',
+          actionLabel: 'Открыть профиль',
+          action: () => _openModule('Профиль'),
+          moduleTitle: 'Профиль'),
+      for (final (id, title, text, module) in const [
+        (
+          'guild',
+          'ГИЛЬДИЯ',
+          'Здесь можно вступить в гильдию или создать свою: доска заданий, арена и зал славы.',
+          'Гильдия'
+        ),
+        (
+          'tavern',
+          'ТАВЕРНА',
+          'В таверне принимают охотничьи задания — за них дают золото и опыт.',
+          'Таверна'
+        ),
+        (
+          'market',
+          'ЛАВКА',
+          'В лавке покупают оружие, броню и зелья за золото или руны. Лишнее продают обратно за полцены.',
+          'Лавка'
+        ),
+        (
+          'bosses',
+          'БОССЫ',
+          'Мировые боссы просыпаются по расписанию — придёт плашка и объявление в чат. Обычных монстров бьют через «Боссы и монстры».',
+          'Боссы'
+        ),
+        (
+          'map',
+          'КАРТА',
+          'На карте Эвории — локации с врагами. Тапни метку, чтобы посмотреть врагов и пойти в бой. Начинай с тёмного леса!',
+          'Карта'
+        ),
+        (
+          'chat',
+          'ЧАТ',
+          'Внизу общий чат. Таппи по нику игрока, чтобы посмотреть его профиль или написать лично.',
+          'Чат'
+        ),
+      ])
+        GuidedStep(
+            key: _tutorialKeys[id],
+            title: title,
+            text: text,
+            moduleTitle: module),
+      const GuidedStep(
+          title: 'ГОТОВО!',
+          text: 'Это всё. Удачи в Эвории, герой! Обучение можно повторить '
+              'в настройках.'),
+    ];
+    setState(() {
+      _tourActive = true;
+      _tourIndex = 0;
+    });
+  }
+
+  void _nextTourStep() {
+    if (!_tourActive) return;
+    if (_tourIndex >= _tourSteps.length - 1) {
+      _finishTour();
+      return;
+    }
+    setState(() => _tourIndex++);
+  }
+
+  void _tourAdvanceIf(bool Function(GuidedStep) test) {
+    final s = _currentTourStep;
+    if (s != null && test(s)) _nextTourStep();
+  }
+
+  Future<void> _finishTour() async {
+    setState(() {
+      _tourActive = false;
+      _tourIndex = 0;
+      _tourSteps = const [];
+    });
+    await markTutorialDone();
+    if (mounted &&
+        _player.isLoaded &&
+        DailyRewardService.canClaim(_player.data)) {
+      _openModule('Ежедневка');
     }
   }
 
   /// Ключи элементов для подсветки обучения.
   final Map<String, GlobalKey> _tutorialKeys = {
-    for (final id in ['menu', 'guild', 'tavern', 'market', 'bosses', 'map', 'chat'])
+    for (final id in [
+      'topbar',
+      'menu',
+      'guild',
+      'tavern',
+      'market',
+      'bosses',
+      'map',
+      'chat',
+      'burgerPanel',
+      'burger_Профиль',
+      'burger_Инвентарь',
+      'burger_Задания',
+      'burger_🎁 Ежедневная награда',
+      'burger_Почта',
+      'burger_Настройки',
+    ])
       id: GlobalKey(),
   };
-
-  void _runTutorial() {
-    showTutorial(context, mainScreenSteps(keys: _tutorialKeys),
-        onDone: markTutorialDone);
-  }
-
-  Future<void> _offerTutorial() async {
-    final pass = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF151515),
-        title: Text('👋 Добро пожаловать, ${_player.name}!',
-            style: const TextStyle(
-                color: kGoldColor,
-                fontSize: 16,
-                fontWeight: FontWeight.bold)),
-        content: const Text(
-            'Пройти короткое обучение? Покажем, где что находится '
-            '(2 минуты). Можно повторить позже в настройках.',
-            style: TextStyle(color: Colors.white70, fontSize: 13)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Пропустить',
-                style: TextStyle(color: Colors.white54)),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Пройти',
-                style: TextStyle(
-                    color: kGoldColor, fontWeight: FontWeight.bold)),
-          ),
-        ],
-      ),
-    );
-    if (!mounted) return;
-    if (pass == true) {
-      _runTutorial();
-    } else {
-      await markTutorialDone();
-    }
-  }
 
   void _openModule(String title) {
     Future<void> push(Widget screen) async {
       setState(() => _burgerOpen = false);
+      BuildContext? routeCtx;
       final pushed = Navigator.push(
         context,
         PageRouteBuilder(
@@ -364,7 +459,9 @@ class _MainScreenState extends State<MainScreen>
           barrierColor: Colors.black.withOpacity(0.45),
           barrierDismissible: true,
           transitionDuration: const Duration(milliseconds: 160),
-          pageBuilder: (_, __, ___) => Material(
+          pageBuilder: (ctx2, __, ___) {
+            routeCtx = ctx2;
+            return Material(
             type: MaterialType.transparency,
             child: SafeArea(
               child: Padding(
@@ -375,7 +472,8 @@ class _MainScreenState extends State<MainScreen>
                 ),
               ),
             ),
-          ),
+          );
+          },
           transitionsBuilder: (_, anim, __, child) => FadeTransition(
             opacity: anim,
             child: ScaleTransition(
@@ -388,9 +486,24 @@ class _MainScreenState extends State<MainScreen>
         ),
       );
       // Справочник раздела: при первом открытии — своя инструкция.
-      if (mounted) unawaited(maybeShowSectionIntro(context, title));
+      // Контекст — самого модуля: если модуль уже закрыли, интро
+      // не всплывёт поверх хаба.
+      if (mounted) {
+        unawaited(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 450));
+          final rc = routeCtx;
+          if (rc == null || !rc.mounted) return;
+          await maybeShowSectionIntro(rc, title);
+        }());
+      }
       await pushed;
-      if (mounted) setState(() {});
+      if (mounted) {
+        final step = _currentTourStep;
+        if (step != null && step.moduleTitle == title) {
+          _nextTourStep();
+        }
+        setState(() {});
+      }
     }
 
     switch (title) {
@@ -514,6 +627,20 @@ class _MainScreenState extends State<MainScreen>
                   bottom: 10,
                   child: _bottomNav(),
                 ),
+                if (_tourActive && _currentTourStep != null)
+                  Positioned.fill(
+                    child: GuidedTourOverlay(
+                      step: _currentTourStep!,
+                      index: _tourIndex,
+                      total: _tourSteps.length,
+                      onNext: _nextTourStep,
+                      onSkip: () => unawaited(_finishTour()),
+                      onAction: () {
+                        _currentTourStep?.action?.call();
+                        _nextTourStep();
+                      },
+                    ),
+                  ),
                 Positioned(
                   right: 10,
                   bottom: 62,
@@ -669,6 +796,7 @@ class _MainScreenState extends State<MainScreen>
         ? _player.name
         : (email.contains('@') ? email.split('@').first : 'Игрок');
     return Container(
+      key: _tutorialKeys['topbar'],
       color: const Color(0xB31A1A1A),
       height: 66,
       alignment: Alignment.centerLeft,
@@ -770,7 +898,10 @@ class _MainScreenState extends State<MainScreen>
         children: [
           nb('≡ Меню',
               tKey: _tutorialKeys['menu'],
-              onTap: () => setState(() => _burgerOpen = !_burgerOpen)),
+              onTap: () {
+                setState(() => _burgerOpen = !_burgerOpen);
+                _tourAdvanceIf((s) => s.advanceOnBurgerOpen);
+              }),
           nb('🏰 Гильдия',
               tKey: _tutorialKeys['guild'],
               onTap: () => _openModule('Гильдия')),
@@ -873,6 +1004,7 @@ class _MainScreenState extends State<MainScreen>
             child: GestureDetector(
               onTap: () {},
               child: Container(
+                key: _tutorialKeys['burgerPanel'],
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
                   color: const Color(0xE61A1A1A),
@@ -886,6 +1018,7 @@ class _MainScreenState extends State<MainScreen>
                   children: [
                     for (final (label, action) in items)
                       SizedBox(
+                        key: _tutorialKeys['burger_$label'],
                         height: 26,
                         child: TextButton(
                           style: TextButton.styleFrom(
