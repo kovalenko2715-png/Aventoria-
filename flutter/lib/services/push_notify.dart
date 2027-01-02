@@ -92,12 +92,27 @@ class PushNotify {
   /// боссы -> ивенты. Ежедневка первой — она одна и самая скорая.
   /// (Серверный планировщик в functions/index.js на Spark не деплоится,
   /// поэтому плановые пуши снова локальные; сервер — только PvP-триггеры
-  /// и рассылка о новой версии через GitHub Actions.)
+  /// Плановые пуши теперь серверные (GitHub Actions cron + FCM, см.
+  /// scripts/cron-push.js): здесь только инициализация и разрешения
+  /// при входе в хаб. Локальные scheduled-методы ниже оставлены как
+  /// резерв/для foreground-показа, но из scheduleAll не вызываются.
   Future<void> scheduleAll() async {
-    await scheduleDailyRewardReminder();
-    await scheduleBossWindows();
-    await scheduleEventBossWindows();
-    await scheduleEventWindows();
+    await init();
+    // Снимаем оставшиеся локальные расписания прошлых версий,
+    // чтобы не дублировать серверные пуши.
+    try {
+      for (var id = _bossIdBase; id < _bossIdBase + 40; id++) {
+        await _plugin.cancel(id);
+      }
+      for (var id = _eventBossIdBase; id < _eventBossIdBase + 20; id++) {
+        await _plugin.cancel(id);
+      }
+      for (var id = _eventIdBase; id < _eventIdBase + 20; id++) {
+        await _plugin.cancel(id);
+      }
+      await _plugin.cancel(dailyReminderId);
+      await _plugin.cancel(hpFullId);
+    } catch (_) {}
   }
 
   /// zonedSchedule с точным алармом; если точные запрещены системой —

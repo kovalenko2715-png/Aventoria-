@@ -616,14 +616,11 @@ class _AventoriaAppState extends State<AventoriaApp>
         return;
       }
       // Клиент только что узнал об обновлении — сразу оповещаем:
-      // push на телефон сейчас + напоминание на завтра, если отложит.
+      // push на телефон сейчас; дальше о новой версии оповещает серверный
+      // планировщик (GitHub Actions cron, см. scripts/cron-push.js).
       if (upd.notifiedTag != upd.latestTag) {
         upd.notifiedTag = upd.latestTag;
         unawaited(PushNotify.instance.showUpdateAvailable(upd.latestTag));
-        unawaited(
-            PushNotify.instance.scheduleUpdateReminder(upd.latestTag));
-        // Напоминание на завтра не ставим: серверный планировщик сам
-        // оповестит о новой версии сразу при релизе (см. functions).
       }
       final tag = upd.latestTag;
       final sizeMb = _modSize(upd.apkSize);

@@ -418,6 +418,8 @@ class PlayerRepository extends ChangeNotifier {
 
   /// Момент полного HP пишется в документ (hp_full_at): серверный
   /// планировщик по нему шлёт пуш, даже когда игра полностью закрыта.
+  /// Момент полного HP пишется в документ (hp_full_at): серверный
+  /// планировщик по нему шлёт пуш, даже когда игра полностью закрыта.
   /// Локальный пуш больше не ставим (дубль с серверным).
   Future<void> _scheduleHpFullReminder() async {
     final id = uid;
@@ -429,7 +431,6 @@ class PlayerRepository extends ChangeNotifier {
         fullAt = CombatService.hpFullAtMs(
             data, maxHp, _serverNow().millisecondsSinceEpoch);
       }
-      // Серверу на будущее: момент полного HP в документе.
       final prev = (_data!['hp_full_at'] as num?)?.toInt();
       if (prev != fullAt) {
         await FirebaseFirestore.instance
@@ -437,12 +438,6 @@ class PlayerRepository extends ChangeNotifier {
             .doc(id)
             .update({'hp_full_at': fullAt});
         applyData({..._data!, 'hp_full_at': fullAt});
-      }
-      // Локально (Spark — серверный планировщик не работает):
-      if (fullAt == null) {
-        await PushNotify.instance.cancelHpFull();
-      } else {
-        await PushNotify.instance.scheduleHpFull(fullAt);
       }
     } catch (_) {}
   }
