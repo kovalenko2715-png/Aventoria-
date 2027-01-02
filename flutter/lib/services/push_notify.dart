@@ -88,8 +88,16 @@ class PushNotify {
   /// см. functions/index.js): здесь только инициализация и разрешения
   /// при входе в хаб. Локальные scheduled-функции ниже оставлены как
   /// резерв/для foreground-показа, но из scheduleAll не вызываются.
+  /// Все семейства последовательно: ежедневка -> боссы -> событийные
+  /// боссы -> ивенты. Ежедневка первой — она одна и самая скорая.
+  /// (Серверный планировщик в functions/index.js на Spark не деплоится,
+  /// поэтому плановые пуши снова локальные; сервер — только PvP-триггеры
+  /// и рассылка о новой версии через GitHub Actions.)
   Future<void> scheduleAll() async {
-    await init();
+    await scheduleDailyRewardReminder();
+    await scheduleBossWindows();
+    await scheduleEventBossWindows();
+    await scheduleEventWindows();
   }
 
   /// zonedSchedule с точным алармом; если точные запрещены системой —

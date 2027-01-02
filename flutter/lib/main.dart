@@ -620,6 +620,8 @@ class _AventoriaAppState extends State<AventoriaApp>
       if (upd.notifiedTag != upd.latestTag) {
         upd.notifiedTag = upd.latestTag;
         unawaited(PushNotify.instance.showUpdateAvailable(upd.latestTag));
+        unawaited(
+            PushNotify.instance.scheduleUpdateReminder(upd.latestTag));
         // Напоминание на завтра не ставим: серверный планировщик сам
         // оповестит о новой версии сразу при релизе (см. functions).
       }
